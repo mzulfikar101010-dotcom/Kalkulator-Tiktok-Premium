@@ -315,6 +315,27 @@
   .pk-it b { font-weight: 700; color: var(--teal); font-size: 11px; }
   .tools button { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   @media (max-width: 420px) { .pk-thumb { width: 78px; height: 78px; } }
+  .pi { width: 3.6em; padding: 1px 4px; font: inherit; font-weight: 600; text-align: center; color: var(--ink); background: #fff; border: 1.5px dashed var(--muted); border-radius: 6px; }
+  .pi[data-flat] { width: 5.2em; }
+  .pi:focus { outline: 2px solid var(--ring); border-style: solid; }
+  .pihint { font-size: 12px; color: var(--muted); padding: 6px 2px 0; }
+  .swrow { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 2px; border-bottom: 1px dashed var(--line); font-weight: 600; cursor: pointer; }
+  .swrow input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .swt { flex: none; width: 48px; height: 28px; border-radius: 999px; background: #d9d2bd; position: relative; transition: background .15s; }
+  .swt::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .swrow input:checked ~ .swt { background: var(--teal); }
+  .swrow input:checked ~ .swt::after { transform: translateX(20px); }
+  .swrow input:focus-visible ~ .swt { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .tools.icons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .igrp { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 14px; background: var(--paper-2); }
+  .igl { width: 30px; display: grid; place-items: center; color: var(--muted); }
+  .igl svg { width: 18px; height: 18px; }
+  .tools .ib { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; background: #fff; color: var(--ink); cursor: pointer; }
+  .tools .ib svg { width: 20px; height: 20px; }
+  .tools .ib:active { background: var(--line); }
+  .cp { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 4px; vertical-align: middle; border: 0; border-radius: 8px; background: var(--paper-2); color: var(--muted); cursor: pointer; padding: 0; }
+  .cp svg { width: 15px; height: 15px; }
+  .cp.ok { color: var(--green); }
   .refgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
   .ref { background: #000; border: 2px solid transparent; border-radius: 10px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; cursor: pointer; font: inherit; color: #fff; min-width: 0; }
   .ref .pic { height: 96px; display: flex; align-items: flex-end; justify-content: center; }
@@ -426,29 +447,30 @@
           <label class="lbl">Latar</label>
           <div class="lpick" id="latarPick"></div>
           <input type="file" id="latarFile" accept="image/*" multiple hidden>
-                    <label class="lbl" for="lantai" style="margin-top:12px">Batas bawah (posisi lantai)</label>
-          <input type="range" id="lantai" min="50" max="98" step="1">
-          <label class="lbl" for="jarak" style="margin-top:12px">Jarak tumpukan ke tepi (kiri, kanan, atas)</label>
+                    <label class="lbl" for="jarak" style="margin-top:12px">Jarak tumpukan ke tepi</label>
           <input type="range" id="jarak" min="0" max="20" step="1">
           <div class="info" id="latarInfo"></div>
         </div>
         <div id="susunWrap" hidden>
           <div style="height:12px"></div>
           <canvas id="susunCv" width="1080" height="1080"></canvas>
-          <div class="info">Ketuk barang untuk memilih, lalu geser dengan jari atau pakai tombol di bawah. “Geser semua” menggeser seluruh barang sekaligus; tahan tombolnya untuk geser terus.</div>
-          <div class="tools">
-            <button type="button" id="sAllL" aria-label="Geser semua ke kiri">◀ Geser semua</button>
-            <button type="button" id="sAllR" aria-label="Geser semua ke kanan">Geser semua ▶</button>
-            <button type="button" id="sL" aria-label="Geser kiri">◀</button>
-            <button type="button" id="sU" aria-label="Geser atas">▲</button>
-            <button type="button" id="sD" aria-label="Geser bawah">▼</button>
-            <button type="button" id="sR" aria-label="Geser kanan">▶</button>
-            <button type="button" id="sMin" aria-label="Perkecil">− Kecil</button>
-            <button type="button" id="sPlus" aria-label="Perbesar">+ Besar</button>
-            <button type="button" id="sFront">Ke depan</button>
-            <button type="button" id="sFit">Pas ke tepi</button>
-            <button type="button" id="sAcak">Acak ulang</button>
-            <button type="button" id="sReset">Reset posisi</button>
+          <div class="info">Ketuk barang untuk memilih, lalu geser dengan jari atau tombol panah di keyboard (Shift = lebih jauh, + / − = ukuran, Esc = batal pilih). Ikon di bawah menggeser semua barang; tahan untuk geser terus.</div>
+          <div class="tools icons">
+            <div class="igrp" role="group" aria-label="Geser semua barang">
+              <span class="igl" title="Semua barang" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>
+              <button type="button" class="ib" id="sAllL" title="Geser semua ke kiri" aria-label="Geser semua ke kiri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+              <button type="button" class="ib" id="sAllR" title="Geser semua ke kanan" aria-label="Geser semua ke kanan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button>
+              <button type="button" class="ib" id="sAllU" title="Geser semua ke atas" aria-label="Geser semua ke atas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></button>
+              <button type="button" class="ib" id="sAllD" title="Geser semua ke bawah" aria-label="Geser semua ke bawah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg></button>
+            </div>
+            <div class="igrp" role="group" aria-label="Ukuran barang terpilih">
+              <button type="button" class="ib" id="sMin" title="Perkecil barang terpilih" aria-label="Perkecil barang terpilih"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/></svg></button>
+              <button type="button" class="ib" id="sPlus" title="Perbesar barang terpilih" aria-label="Perbesar barang terpilih"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/></svg></button>
+            </div>
+            <div class="igrp" role="group">
+              <button type="button" class="ib" id="sFront" title="Bawa barang terpilih ke depan" aria-label="Bawa barang terpilih ke depan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2"/><rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/></svg></button>
+              <button type="button" class="ib" id="sAcak" title="Susun ulang secara acak" aria-label="Susun ulang secara acak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+            </div>
           </div>
         </div>
       </div>
@@ -543,36 +565,10 @@
     <h2 id="setTitle">Pengaturan</h2>
     <p class="sub" id="setSub"></p>
 
-    <div class="row2">
-      <div class="field"><label class="lbl" for="s_platform">Komisi platform</label>
-        <div class="unit"><input class="input" id="s_platform" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-      <div class="field"><label class="lbl" for="s_dinamis" id="lblDinamis">Komisi dinamis</label>
-        <div class="unit"><input class="input" id="s_dinamis" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-      <div class="field" data-only="tiktok"><label class="lbl" for="s_boost">XTRA Boost</label>
-        <div class="unit"><input class="input" id="s_boost" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-    </div>
-    <div class="row2">
-      <div class="field"><label class="lbl" for="s_pph22">PPh Pasal 22</label>
-        <div class="unit"><input class="input" id="s_pph22" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-      <div class="field" data-only="shopee"><label class="lbl" for="s_promo">Promo Xtra</label>
-        <div class="unit"><input class="input" id="s_promo" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-      <div class="field" data-only="tiktok"><label class="lbl" for="s_preorder">Potongan pre order</label>
-        <div class="unit"><input class="input" id="s_preorder" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-    </div>
-    <div class="row2">
-      <div class="field"><label class="lbl" for="s_pemrosesan">Biaya pemrosesan</label>
-        <div class="unit rp"><span>Rp</span><input class="input" id="s_pemrosesan" inputmode="numeric" autocomplete="off"></div></div>
-      <div class="field"><label class="lbl" for="s_affiliasi">Komisi afiliasi</label>
-        <div class="unit"><input class="input" id="s_affiliasi" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
-    </div>
-
-
-
-    <div class="err" id="setErr" role="alert"></div>
+    <div id="swList"></div>
+    <div class="hint" style="margin-top:12px">Persentase tiap potongan diubah langsung di rincian: tampilkan rincian lalu ketuk angka di dalam tanda kurung. Semua pengaturan ikut tersimpan di paket saat disimpan ke database.</div>
     <div class="actions">
-      <button class="btn ghost" id="setDefault" type="button">Standar</button>
-      <button class="btn ghost" id="setCancel" type="button">Batal</button>
-      <button class="btn" id="setSave" type="button">Simpan</button>
+      <button class="btn" id="setCancel" type="button">Selesai</button>
     </div>
   </div>
 </div>
@@ -617,19 +613,45 @@ function isiPribadiAwal() { for (const k in AWAL_PRIBADI) $(k).value = fmtNum(AW
 
 const PF = {
   tiktok: { nama: "TikTok", sub: "TikTok Shop", ls: "pj-tarif",
-            std: { platform: 10, dinamis: 6.5, boost: 3.5, pph22: 0.5, preorder: 0, pemrosesan: 1250, affiliasi: 0 } },
+            std: { platform: 10, dinamis: 6.5, boost: 3.5, pph22: 0.5, preorder: 3, pemrosesan: 1250, affiliasi: 1 },
+            on: { boost: true, affiliasi: false, preorder: false },
+            sakelar: [["boost", "XTRA Boost"], ["affiliasi", "Komisi afiliasi"], ["preorder", "Potongan pre order"]] },
   shopee: { nama: "Shopee", sub: "Shopee", ls: "pj-tarif-shopee",
-            std: { platform: 10, xtra: 6, promo: 0, pph22: 0.5, pemrosesan: 1250, affiliasi: 0 } }
+            std: { platform: 10, xtra: 6, promo: 0, pph22: 0.5, pemrosesan: 1250, affiliasi: 1 },
+            on: { xtra: true, promo: false, affiliasi: false },
+            sakelar: [["xtra", "Biaya Gratis Ongkir XTRA"], ["promo", "Promo Xtra"], ["affiliasi", "Komisi afiliasi"]] }
 };
 function muatCfg(pl) {
   const out = { ...PF[pl].std }, v = bacaLS(PF[pl].ls, null);
   if (v && typeof v === "object") for (const k in out) if (typeof v[k] === "number" && isFinite(v[k]) && v[k] >= 0) out[k] = v[k];
+  out.on = { ...PF[pl].on };
+  if (v && typeof v === "object") for (const k in out.on) {
+    if (v.on && typeof v.on[k] === "boolean") out.on[k] = v.on[k];
+    else if (typeof v[k] === "number") out.on[k] = v[k] > 0;   // pengaturan lama: nilai 0 berarti tidak dipakai
+  }
   return out;
 }
-const CFGS = { tiktok: muatCfg("tiktok"), shopee: muatCfg("shopee") };
+const CFGS = { tiktok: muatCfg("tiktok"), shopee: muatCfg("shopee") };   // tarif terakhir dipakai (tersimpan di perangkat)
+const salinCfg = (c) => ({ ...c, on: { ...c.on } });
+const WORK = { tiktok: salinCfg(CFGS.tiktok), shopee: salinCfg(CFGS.shopee) };   // tarif paket yang sedang dibuka/dihitung
 let PLAT = bacaLS("pj-platform", "tiktok");
 if (!PF[PLAT]) PLAT = "tiktok";
-const cfg = () => CFGS[PLAT];
+const cfg = () => WORK[PLAT];
+function ubahTarif(key, v) { WORK[PLAT][key] = v; CFGS[PLAT][key] = v; simpanLS(PF[PLAT].ls, CFGS[PLAT]); }
+function ubahSakelar(key, on) {
+  const c = WORK[PLAT];
+  if (on && !(c[key] > 0)) { c[key] = PF[PLAT].std[key]; CFGS[PLAT][key] = c[key]; }
+  c.on[key] = on; CFGS[PLAT].on[key] = on; simpanLS(PF[PLAT].ls, CFGS[PLAT]);
+}
+const tarifSnapshot = () => salinCfg(WORK[PLAT]);
+function terapkanTarif(pl, t) {   // hanya tarif kerja; pengaturan tersimpan tidak berubah
+  const b = salinCfg(CFGS[pl]);
+  if (t && typeof t === "object") {
+    for (const k in PF[pl].std) if (typeof t[k] === "number" && isFinite(t[k]) && t[k] >= 0) b[k] = t[k];
+    for (const k in PF[pl].on) if (t.on && typeof t.on[k] === "boolean") b.on[k] = t.on[k];
+  }
+  WORK[pl] = b;
+}
 
 // Biaya tambahan dalam persen, disimpan terpisah untuk tiap platform
 let CUSTOM = bacaLS("pj-custom", null);
@@ -868,8 +890,7 @@ $("newItem").addEventListener("click", () => bukaForm({ onSaved: (it) => tambahK
 function hitung() {
   const c = cfg();
   const harga = num("harga"), modal = num("modal");
-  const ar = c.affiliasi / 100;
-  const pf = c.platform / 100, pph = c.pph22 / 100, proses = c.pemrosesan;
+  const on = c.on || {}, proses = c.pemrosesan;
 
   const cust = customList().map(x => ({
     nama: (x.nama || "").trim() || "Biaya tambahan",
@@ -878,25 +899,19 @@ function hitung() {
   })).filter(x => x.rate > 0);
 
   const potPlat = [];
-  if (pf > 0) potPlat.push({ label: `Komisi platform (${pctText(pf)}%)`, amt: Math.round(harga * pf), rate: pf });
+  const tambah = (key, dasar, pct) => { const r = pct / 100; potPlat.push({ key, dasar, pct, label: `${dasar} (${pctText(r)}%)`, amt: Math.round(harga * r), rate: r }); };
+  tambah("platform", "Komisi platform", c.platform);
   if (PLAT === "tiktok") {
-    const dn = c.dinamis / 100;
-    if (dn > 0) potPlat.push({ label: `Komisi dinamis (${pctText(dn)}%)`, amt: Math.round(harga * dn), rate: dn });
-    const bo = c.boost / 100;
-    if (bo > 0) potPlat.push({ label: `XTRA Boost (${pctText(bo)}%)`, amt: Math.round(harga * bo), rate: bo });
+    tambah("dinamis", "Komisi dinamis", c.dinamis);
+    if (on.boost) tambah("boost", "XTRA Boost", c.boost);
   } else {
-    const xt = c.xtra / 100;
-    if (xt > 0) potPlat.push({ label: `Biaya Gratis Ongkir XTRA (${pctText(xt)}%)`, amt: Math.round(harga * xt), rate: xt });
-    const pm = c.promo / 100;
-    if (pm > 0) potPlat.push({ label: `Promo Xtra (${pctText(pm)}%)`, amt: Math.round(harga * pm), rate: pm });
+    if (on.xtra) tambah("xtra", "Biaya Gratis Ongkir XTRA", c.xtra);
+    if (on.promo) tambah("promo", "Promo Xtra", c.promo);
   }
-  if (ar > 0) potPlat.push({ label: `Komisi afiliasi (${pctText(ar)}%)`, amt: Math.round(harga * ar), rate: ar });
-  if (proses > 0) potPlat.push({ label: "Biaya pemrosesan", amt: Math.round(proses), fixed: true });
-  if (pph > 0) potPlat.push({ label: `PPh Pasal 22 (${pctText(pph)}%)`, amt: Math.round(harga * pph), rate: pph });
-  if (PLAT === "tiktok" && c.preorder > 0) {
-    const po = c.preorder / 100;
-    potPlat.push({ label: `Potongan pre order (${pctText(po)}%)`, amt: Math.round(harga * po), rate: po });
-  }
+  if (on.affiliasi) tambah("affiliasi", "Komisi afiliasi", c.affiliasi);
+  potPlat.push({ key: "pemrosesan", dasar: "Biaya pemrosesan", label: "Biaya pemrosesan", amt: Math.round(proses), fixed: true });
+  tambah("pph22", "PPh Pasal 22", c.pph22);
+  if (PLAT === "tiktok" && on.preorder) tambah("preorder", "Potongan pre order", c.preorder);
   cust.filter(x => x.tipe !== "pribadi").forEach(x => potPlat.push({ label: `${x.nama} (${fmtPct(x.rate * 100)}%)`, amt: Math.round(harga * x.rate), rate: x.rate }));
 
   const pribadi = [];
@@ -938,7 +953,13 @@ function render() {
   if (nama) h += `<div class="name"></div>`;
   h += `<div class="r bold"><span>Harga jual</span><span class="v">${rp(d.harga)}</span></div>`;
   h += `<div class="sec">POTONGAN ${PF[PLAT].nama.toUpperCase()}</div>`;
-  d.potPlat.forEach(x => h += `<div class="r neg"><span>${esc(x.label)}</span><span class="v">${rpNeg(x.amt)}</span></div>`);
+  const lbl = (x) => {
+    if (x.key === "pemrosesan") return `Biaya pemrosesan (Rp <input class="pi" data-k="pemrosesan" data-flat="1" inputmode="numeric" value="${fmtNum(x.amt)}" aria-label="Biaya pemrosesan dalam rupiah">)`;
+    if (x.key) return `${esc(x.dasar)} (<input class="pi" data-k="${x.key}" inputmode="decimal" value="${fmtPct(x.pct)}" aria-label="Persentase ${esc(x.dasar)}">%)`;
+    return esc(x.label);
+  };
+  h += `<div class="pihint">Ketuk angka di dalam tanda kurung untuk mengubah persentase.</div>`;
+  d.potPlat.forEach(x => h += `<div class="r neg"><span>${lbl(x)}</span><span class="v">${rpNeg(x.amt)}</span></div>`);
   h += `<div class="r bold neg"><span style="color:var(--ink)">Total potongan ${PF[PLAT].nama}</span><span class="v">${rpNeg(d.totalPlat)}</span></div>`;
   h += `<div class="r bold band"><span>Cair</span><span class="v" style="color:var(--ink)">${rp(d.cair)}</span></div>`;
   h += `<div class="sec">POTONGAN PRIBADI</div>`;
@@ -952,6 +973,22 @@ function render() {
   if (nama) box.querySelector(".name").textContent = nama;
   return d;
 }
+
+/* ---- Persentase potongan diubah langsung di rincian ---- */
+(function () {
+  const rc = $("receipt");
+  const pi = (e) => e.target && e.target.classList && e.target.classList.contains("pi");
+  rc.addEventListener("focusin", (e) => { if (pi(e)) e.target.select(); });
+  rc.addEventListener("input", (e) => { if (pi(e)) e.target.value = e.target.dataset.flat ? e.target.value.replace(/\D/g, "") : e.target.value.replace(/[^0-9.,]/g, ""); });
+  rc.addEventListener("keydown", (e) => { if (pi(e) && e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
+  rc.addEventListener("change", (e) => {
+    if (!pi(e)) return;
+    const t = e.target, k = t.dataset.k;
+    if (t.dataset.flat) ubahTarif(k, parseInt(t.value.replace(/\D/g, ""), 10) || 0);
+    else { let v = parseFloat(t.value.replace(",", ".")); if (!isFinite(v) || v < 0) v = 0; ubahTarif(k, Math.min(100, Math.round(v * 100) / 100)); }
+    render();
+  });
+})();
 
 /* ---- Input uang ---- */
 ["modal", "harga", "bll", "ops", "inv"].forEach(id => {
@@ -969,6 +1006,7 @@ $("reset").addEventListener("click", () => {
   PAKET = [newRow()]; modalAuto = false;
   SUSUN = null; $("susunWrap").hidden = true;
   CURPAKET = null; tampilPaketAktif(null); setBerat(0);
+  WORK[PLAT] = salinCfg(CFGS[PLAT]);
   renderPaket();
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
@@ -990,7 +1028,7 @@ function buatGambar(d, nama, paket) {
   }
   rows.push({ t: "row", l: "Harga jual", r: rp(d.harga), bold: true });
   rows.push({ t: "sec", l: "POTONGAN " + PF[PLAT].nama.toUpperCase() });
-  d.potPlat.forEach(x => rows.push({ t: "row", l: x.label, r: rpNeg(x.amt), neg: true }));
+  d.potPlat.filter(x => x.amt > 0).forEach(x => rows.push({ t: "row", l: x.label, r: rpNeg(x.amt), neg: true }));
   rows.push({ t: "row", l: "Total potongan " + PF[PLAT].nama, r: rpNeg(d.totalPlat), neg: true, bold: true });
   rows.push({ t: "row", l: "Cair", r: rp(d.cair), bold: true, band: true });
   rows.push({ t: "sec", l: "POTONGAN PRIBADI" });
@@ -1114,8 +1152,13 @@ async function siapkanBerkas() {
   ];
   if (PLAT === "tiktok") paket.push(["Biaya BLL", { v: num("bll"), s: 2 }]);
   paket.push(["Biaya operasional", { v: num("ops"), s: 2 }], ["Komisi investor", { v: num("inv"), s: 2 }]);
-  paket.push(["Komisi afiliasi (%)", { v: c.affiliasi, s: 5 }]);                                   // tarif saat file disimpan
-  if (PLAT === "tiktok") paket.push(["Potongan pre order (%)", { v: c.preorder, s: 5 }]);
+  const T = cfg(), ton = T.on || {};   // persentase potongan saat file disimpan (hanya yang aktif)
+  paket.push(["Komisi platform (%)", { v: T.platform, s: 5 }]);
+  if (PLAT === "tiktok") { paket.push(["Komisi dinamis (%)", { v: T.dinamis, s: 5 }]); if (ton.boost) paket.push(["XTRA Boost (%)", { v: T.boost, s: 5 }]); }
+  else { if (ton.xtra) paket.push(["Biaya Gratis Ongkir XTRA (%)", { v: T.xtra, s: 5 }]); if (ton.promo) paket.push(["Promo Xtra (%)", { v: T.promo, s: 5 }]); }
+  if (ton.affiliasi) paket.push(["Komisi afiliasi (%)", { v: T.affiliasi, s: 5 }]);
+  if (PLAT === "tiktok" && ton.preorder) paket.push(["Potongan pre order (%)", { v: T.preorder, s: 5 }]);
+  paket.push(["PPh Pasal 22 (%)", { v: T.pph22, s: 5 }], ["Biaya pemrosesan (Rp)", { v: T.pemrosesan, s: 2 }]);
   if (BERAT > 0) paket.push(["Berat paket (g)", BERAT]);
   paket.push([{ v: "Modal barang", s: 1 }, { v: d.modal, s: 3 }], [], [{ v: "Nama barang", s: 4 }, { v: "Harga per biji", s: 4 }]);
   items.forEach(x => paket.push([x.nama, { v: x.biji, s: 2 }]));
@@ -1124,7 +1167,7 @@ async function siapkanBerkas() {
   if (d.harga > 0) {
     const R = [[{ v: nama, s: 1 }], [`Kalkulator Paket Jajan · ${NP} · ${tgl}`], [],
       [{ v: "Harga jual", s: 1 }, { v: d.harga, s: 3 }], [{ v: "POTONGAN " + NP.toUpperCase(), s: 4 }]];
-    d.potPlat.forEach(x => R.push([x.label, { v: -x.amt, s: 2 }]));
+    d.potPlat.filter(x => x.amt > 0).forEach(x => R.push([x.label, { v: -x.amt, s: 2 }]));
     R.push([{ v: "Total potongan " + NP, s: 1 }, { v: -d.totalPlat, s: 3 }], [{ v: "Cair", s: 1 }, { v: d.cair, s: 3 }], [], [{ v: "POTONGAN PRIBADI", s: 4 }]);
     d.pribadi.forEach(x => R.push([x.label, { v: -x.amt, s: 2 }]));
     R.push([{ v: "Total potongan pribadi", s: 1 }, { v: -d.totalPribadi, s: 3 }], ["Modal barang", { v: -d.modal, s: 2 }], [],
@@ -1170,7 +1213,7 @@ function uraiPaket(wb) {
   const sh = wb.sheets.find(x => x.name.toLowerCase() === "paket") || wb.sheets[0];
   if (!sh) throw new Error("File Excel kosong.");
   const nk = (t) => String(t == null ? "" : t).trim().toLowerCase().replace(/\s+/g, " ");
-  const peta = { "nama produk": "nama", "platform": "platform", "harga jual": "harga", "biaya bll": "bll", "biaya operasional": "ops", "komisi investor": "inv", "modal barang": "modal", "komisi afiliasi (%)": "aff", "potongan pre order (%)": "pre", "berat paket (g)": "berat" };
+  const peta = { "nama produk": "nama", "platform": "platform", "harga jual": "harga", "biaya bll": "bll", "biaya operasional": "ops", "komisi investor": "inv", "modal barang": "modal", "komisi afiliasi (%)": "aff", "potongan pre order (%)": "pre", "berat paket (g)": "berat", "komisi platform (%)": "t_platform", "komisi dinamis (%)": "t_dinamis", "xtra boost (%)": "t_boost", "biaya gratis ongkir xtra (%)": "t_xtra", "promo xtra (%)": "t_promo", "pph pasal 22 (%)": "t_pph22", "biaya pemrosesan (rp)": "t_pemrosesan" };
   const o = { items: [] };
   let hdr = -1, adaKunci = false;
   sh.rows.forEach((r, i) => {
@@ -1212,11 +1255,21 @@ function terapkanImpor(o) {
     else info.push(`Harga jual tidak diimpor (file dari ${platFile}), isi harga ${PF[PLAT].nama} sendiri.`);
   }
 
-  if (sama) {   // tarif di Pengaturan bisa berbeda dari saat file disimpan
-    const c = cfg(), beda = [];
-    if (o.aff != null && Math.abs(angka(o.aff) - c.affiliasi) > 0.001) beda.push(`afiliasi ${fmtPct(angka(o.aff))}% (sekarang ${fmtPct(c.affiliasi)}%)`);
-    if (PLAT === "tiktok" && o.pre != null && Math.abs(angka(o.pre) - c.preorder) > 0.001) beda.push(`pre order ${fmtPct(angka(o.pre))}% (sekarang ${fmtPct(c.preorder)}%)`);
-    if (beda.length) info.push("Catatan: file ini disimpan dengan " + beda.join(" dan ") + ". Samakan di Pengaturan kalau ingin hasilnya persis.");
+  if (sama && o.t_platform != null) {   // file baru: semua persentase potongan mengikuti file
+    const T = salinCfg(cfg()), g = (v) => Math.max(0, Math.min(100, angka(v)));
+    T.platform = g(o.t_platform);
+    if (o.t_pph22 != null) T.pph22 = g(o.t_pph22);
+    if (o.t_pemrosesan != null) T.pemrosesan = Math.max(0, Math.round(angka(o.t_pemrosesan)));
+    const set = (key, v) => { T.on[key] = v != null; if (v != null) T[key] = g(v); };
+    if (PLAT === "tiktok") { if (o.t_dinamis != null) T.dinamis = g(o.t_dinamis); set("boost", o.t_boost); set("preorder", o.pre); }
+    else { set("xtra", o.t_xtra); set("promo", o.t_promo); }
+    set("affiliasi", o.aff);
+    WORK[PLAT] = T; info.push("Persentase potongan mengikuti file.");
+  } else if (sama && o.aff != null) {   // file versi sebelumnya: hanya afiliasi dan pre order
+    const T = salinCfg(cfg()), a = angka(o.aff);
+    T.on.affiliasi = a > 0; if (a > 0) T.affiliasi = a;
+    if (PLAT === "tiktok" && o.pre != null) { const q = angka(o.pre); T.on.preorder = q > 0; if (q > 0) T.preorder = q; }
+    WORK[PLAT] = T;
   }
 
   let luarDb = 0; const tidak = [];
@@ -1379,6 +1432,29 @@ async function muatPaketDb(diam) {
   pkTs = Date.now(); renderPaketStatus(); renderPaketDb();
 }
 
+// Tombol salin kecil: menyalin teks ke clipboard tanpa membuka paket
+async function salinTeks(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  try {
+    const ta = document.createElement("textarea"); ta.value = t; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.append(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok;
+  } catch (e) { return false; }
+}
+const IKON_SALIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+const IKON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>';
+function tombolSalin(ambil, pesan, label) {
+  const b = mk("button", "cp"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.innerHTML = IKON_SALIN;
+  b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const t = ambil();
+    if (await salinTeks(t)) {
+      b.classList.add("ok"); b.innerHTML = IKON_OK; toast(pesan + ": " + t, 2200);
+      setTimeout(() => { b.classList.remove("ok"); b.innerHTML = IKON_SALIN; }, 1200);
+    } else toast("Gagal menyalin. Salin manual: " + t, 5000);
+  });
+  return b;
+}
+
 function renderPaketDb() {
   if ($("pgPaket").hidden) return;
   renderPaketStatus();
@@ -1396,8 +1472,11 @@ function renderPaketDb() {
     const th = mk("div", "pk-thumb"), thImg = document.createElement("img"); thImg.alt = ""; thImg.hidden = true;
     const thTx = mk("span", "", "…"); th.append(thImg, thTx);
     const main = mk("div", "pk-main"), top = mk("div", "top");
-    top.append(mk("div", "nm", pkNama(p)), mk("div", "pb", PF[p.plat] ? PF[p.plat].nama : String(p.plat)));
-    main.append(top, mk("div", "sub", its.length + " jenis" + (d.berat ? " · " + fmtG(d.berat) : "") + " · Harga jual " + rp(d.harga || 0)));
+    const nmEl = mk("div", "nm", pkNama(p) + " "); nmEl.append(tombolSalin(() => pkNama(p), "Nama paket disalin", "Salin nama paket"));
+    top.append(nmEl, mk("div", "pb", PF[p.plat] ? PF[p.plat].nama : String(p.plat)));
+    const subEl = mk("div", "sub", its.length + " jenis" + (d.berat ? " · " + fmtG(d.berat) : "") + " · Harga jual " + rp(d.harga || 0) + " ");
+    subEl.append(tombolSalin(() => String(Math.round(d.harga || 0)), "Harga disalin (angka saja)", "Salin harga jual"));
+    main.append(top, subEl);
     // ikon kecil + nama untuk tiap barang di paket
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];
     its.forEach(x => grp.set(x.n, (grp.get(x.n) || 0) + 1));
@@ -1450,7 +1529,7 @@ async function simpanPaketDb() {
     const r = await pastikanSusunan();
     const r1 = (v) => Math.round(v * 10) / 10;
     const susun = r.st ? { items: r.st.items.map(o => ({ i: o.idx, x: r1(o.x), y: r1(o.y), w: r1(o.w), h: r1(o.h), z: o.z })), latar: LATAR_ID, lantai: LANTAI, margin: MARGIN } : null;
-    const data = { nama, harga: num("harga"), bll: num("bll"), ops: num("ops"), inv: num("inv"), berat: BERAT, items: dipilih.map(x => ({ n: x.nama, s: Math.round(rowBiji(x)) })), susun };
+    const data = { nama, harga: num("harga"), bll: num("bll"), ops: num("ops"), inv: num("inv"), berat: BERAT, tarif: tarifSnapshot(), custom: customList().map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" })), items: dipilih.map(x => ({ n: x.nama, s: Math.round(rowBiji(x)) })), susun };
     let tb = null; if (r.st) { try { tb = await thumbPaketB64(r.st); } catch (e) {} }
     const j = await panggilAman("paketSimpan", { id, nama, plat: PLAT, data, thumb: tb ? tb.b64 : "" });
     const idPakai = j.id || id;
@@ -1489,14 +1568,15 @@ async function bukaPaket(pk) {
   $("harga").value = d.harga ? fmtNum(d.harga) : "";
   ["bll", "ops", "inv"].forEach(k => { $(k).value = fmtNum(d[k] || 0); });
   setBerat(Number(d.berat) || 0);
+  terapkanTarif(PLAT, d.tarif);   // persentase potongan sesuai yang tersimpan di paket (paket lama: tarif terakhir dipakai)
+  if (Array.isArray(d.custom)) { CUSTOM[PLAT] = d.custom.map(x => ({ nama: String(x.nama || ""), pct: String(x.pct || ""), tipe: x.tipe === "pribadi" ? "pribadi" : "platform" })); renderCustom(); }
   PAKET = (d.items || []).map(x => ({ nama: x.n, chosen: true, snap: Number(x.s) || 0 }));
   if (!PAKET.length) PAKET = [newRow()];
   modalAuto = false; SUSUN = null; $("susunWrap").hidden = true;
   const sv = d.susun || null;
   if (sv) {
     if (typeof sv.latar === "string") { LATAR_ID = sv.latar; simpanLS("pj-latar", LATAR_ID); LATAR = null; }
-    if (typeof sv.lantai === "number") { LANTAI = Math.min(0.98, Math.max(0.5, sv.lantai)); simpanLS("pj-lantai", LANTAI); $("lantai").value = Math.round(LANTAI * 100); }
-    if (typeof sv.margin === "number") { MARGIN = Math.min(0.2, Math.max(0, sv.margin)); simpanLS("pj-margin", MARGIN); $("jarak").value = Math.round(MARGIN * 100); }
+    if (typeof sv.margin === "number") { MARGIN = Math.min(0.2, Math.max(0, sv.margin)); LANTAI = 1 - MARGIN; simpanLS("pj-margin", MARGIN); $("jarak").value = Math.round(MARGIN * 100); }
     renderLatarPick();
   }
   CURPAKET = pk.id; tampilPaketAktif(pk);
@@ -1514,7 +1594,7 @@ $("openPaketDb").addEventListener("click", () => { location.hash = location.hash
 $("dbSimpan").addEventListener("click", simpanPaketDb);
 
 /* =============== BERAT PAKET, RINCIAN, GAMBAR PAKET =============== */
-const BERAT_OPSI = [500, 1000, 1300, 1500, 2000, 2300, 2500, 3000];
+const BERAT_OPSI = [1300, 2300, 5000];
 let BERAT = 0, beratManual = false;
 const fmtG = (n) => Number(n).toLocaleString("id-ID") + " g";
 function renderBerat() {
@@ -1614,7 +1694,7 @@ const obsPk = "IntersectionObserver" in window ? new IntersectionObserver((es) =
 }, { rootMargin: "400px 0px" }) : null;
 
 /* ---- Geser semua barang di susunan ke kiri/kanan (tahan tombol untuk geser terus) ---- */
-function geserSemua(dx) { if (!SUSUN) return; SUSUN.items.forEach(it => { it.x += dx; }); redrawSusun(); }
+function geserSemua(dx, dy) { if (!SUSUN) return; SUSUN.items.forEach(it => { it.x += dx; it.y += dy; }); redrawSusun(); }
 function tahan(el, fn) {
   let t = null, iv = null;
   const stop = () => { clearTimeout(t); clearInterval(iv); t = iv = null; };
@@ -1622,8 +1702,33 @@ function tahan(el, fn) {
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => el.addEventListener(ev, stop));
   el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
 }
-tahan($("sAllL"), () => geserSemua(-10));
-tahan($("sAllR"), () => geserSemua(10));
+tahan($("sAllL"), () => geserSemua(-10, 0));
+tahan($("sAllR"), () => geserSemua(10, 0));
+tahan($("sAllU"), () => geserSemua(0, -10));
+tahan($("sAllD"), () => geserSemua(0, 10));
+
+// Panah keyboard menggeser barang terpilih (Shift = lebih jauh), + / − mengubah ukuran, Esc membatalkan pilihan
+document.addEventListener("keydown", (e) => {
+  if (!SUSUN || $("susunWrap").hidden) return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || SUSUN.sel < 0) return;
+  const it = SUSUN.items[SUSUN.sel]; if (!it) return;
+  const st = e.shiftKey ? 12 : 3; let ok = true;
+  switch (e.key) {
+    case "ArrowLeft": it.x -= st; break;
+    case "ArrowRight": it.x += st; break;
+    case "ArrowUp": it.y -= st; break;
+    case "ArrowDown": it.y += st; break;
+    case "+": case "=": case "-": case "_": {
+      const f = e.key === "+" || e.key === "=" ? 1.03 : 0.97, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      it.w *= f; it.h *= f; it.x = cx - it.w / 2; it.y = cy - it.h / 2; break;
+    }
+    case "Escape": SUSUN.sel = -1; break;
+    default: ok = false;
+  }
+  if (ok) { e.preventDefault(); redrawSusun(); }
+});
 
 
 
@@ -1758,8 +1863,8 @@ $("addCustom").addEventListener("click", () => {
 });
 
 /* =============== GAMBAR SUSUNAN PRODUK =============== */
-let LANTAI = Math.min(0.98, Math.max(0.5, Number(bacaLS("pj-lantai", 0.92)) || 0.92));   // batas bawah tumpukan / lantai (0 = atas, 1 = bawah)
-let MARGIN = Math.min(0.2, Math.max(0, Number(bacaLS("pj-margin", 0.08)) || 0.08));   // jarak tumpukan ke tepi kiri, kanan, dan atas (bagian dari lebar gambar)
+let MARGIN = Math.min(0.2, Math.max(0, Number(bacaLS("pj-margin", 0.08)) || 0.08));   // jarak tumpukan ke tepi (bagian dari lebar gambar)
+let LANTAI = 1 - MARGIN;   // batas bawah tumpukan: jaraknya ke tepi bawah sama dengan sisi lain
 const UKURAN_GAMBAR = 1080; // hasil gambar persegi 1:1
 const TINGGI_STANDAR = 15;  // cm, dipakai kalau tinggi barang belum diisi
 
@@ -2176,9 +2281,6 @@ function pilihanSusun() {
   if (!SUSUN || SUSUN.sel < 0 || !SUSUN.items[SUSUN.sel]) { toast("Ketuk barang di gambar dulu"); return null; }
   return SUSUN.items[SUSUN.sel];
 }
-[["sL", -3, 0], ["sR", 3, 0], ["sU", 0, -3], ["sD", 0, 3]].forEach(([id, dx, dy]) => {
-  $(id).addEventListener("click", () => { const it = pilihanSusun(); if (!it) return; it.x += dx; it.y += dy; redrawSusun(); });
-});
 [["sMin", 0.95], ["sPlus", 1.05]].forEach(([id, f]) => {
   $(id).addEventListener("click", () => {
     const it = pilihanSusun(); if (!it) return;
@@ -2187,7 +2289,6 @@ function pilihanSusun() {
 });
 $("sFront").addEventListener("click", () => { const it = pilihanSusun(); if (!it) return; it.z = Math.max(...SUSUN.items.map(x => x.z)) + 1; redrawSusun(); });
 $("sAcak").addEventListener("click", () => { if (!SUSUN) return; SUSUN.seed++; SUSUN.items = susunOtomatis(SUSUN.list, SUSUN.seed); SUSUN.sel = -1; redrawSusun(); });
-$("sReset").addEventListener("click", () => { if (!SUSUN) return; SUSUN.items = susunOtomatis(SUSUN.list, SUSUN.seed); SUSUN.sel = -1; redrawSusun(); });
 
 /* ---- Pustaka latar: upload sekali, lalu pilih kapan saja ---- */
 const idLatar = (k) => k === LATAR_LAMA ? 0 : parseInt(String(k).slice(8), 36) || 0;
@@ -2251,12 +2352,9 @@ $("latarFile").addEventListener("change", async (e) => {
     toast(last.cloud === "ok" ? "Latar tersimpan dan tersinkron ke Drive." : last.cloud ? "Latar tersimpan di perangkat ini, tapi Drive gagal: " + last.cloud : "Latar tersimpan di perangkat ini.", 4000);
   }
 });
-$("lantai").value = Math.round(LANTAI * 100);
 $("jarak").value = Math.round(MARGIN * 100);
 function refitSusun() { if (SUSUN) { pasKeTepi(SUSUN.items); redrawSusun(); } }
-$("lantai").addEventListener("input", (e) => { LANTAI = Number(e.target.value) / 100; simpanLS("pj-lantai", LANTAI); refitSusun(); });
-$("jarak").addEventListener("input", (e) => { MARGIN = Number(e.target.value) / 100; simpanLS("pj-margin", MARGIN); refitSusun(); });
-$("sFit").addEventListener("click", () => { if (!SUSUN) return; refitSusun(); });
+$("jarak").addEventListener("input", (e) => { MARGIN = Number(e.target.value) / 100; LANTAI = 1 - MARGIN; simpanLS("pj-margin", MARGIN); refitSusun(); });
 
 
 /* ---- Ganti kalkulator TikTok / Shopee ---- */
@@ -2283,44 +2381,23 @@ $("openPlat").addEventListener("click", () => {
 });
 
 /* =============== PENGATURAN =============== */
-const kunciSet = () => PLAT === "tiktok" ? ["platform", "dinamis", "boost", "pph22", "preorder", "affiliasi"] : ["platform", "xtra", "promo", "pph22", "affiliasi"];
-const sid = (k) => "s_" + (k === "xtra" ? "dinamis" : k);
-function isiFormSetting(c) {
-  kunciSet().forEach(k => $(sid(k)).value = fmtPct(c[k]));
-  $("s_pemrosesan").value = fmtNum(c.pemrosesan);
-  $("setErr").textContent = "";
-}
 function bukaSetting() {
   $("setTitle").textContent = "Pengaturan potongan " + PF[PLAT].nama;
-  $("setSub").textContent = `Sesuaikan tarif ${PF[PLAT].nama} kalau ada perubahan. Isi 0 untuk menyembunyikan potongan dari perhitungan.`;
-  $("lblDinamis").textContent = PLAT === "tiktok" ? "Komisi dinamis" : "Biaya Gratis Ongkir XTRA";
-  isiFormSetting(cfg()); $("overlay").classList.add("show");
+  $("setSub").textContent = "Nyalakan potongan yang ikut dihitung.";
+  const box = $("swList"); box.innerHTML = "";
+  PF[PLAT].sakelar.forEach(([k, nama]) => {
+    const lab = mk("label", "swrow"), t = mk("span", "", nama), inp = document.createElement("input");
+    inp.type = "checkbox"; inp.checked = !!cfg().on[k];
+    inp.addEventListener("change", () => { ubahSakelar(k, inp.checked); render(); });
+    lab.append(t, inp, mk("span", "swt")); box.append(lab);
+  });
+  $("overlay").classList.add("show");
 }
 function tutupSetting() { $("overlay").classList.remove("show"); }
 $("openSet").addEventListener("click", bukaSetting);
 $("setCancel").addEventListener("click", tutupSetting);
 $("overlay").addEventListener("click", (e) => { if (e.target === $("overlay")) tutupSetting(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { tutupSetting(); tutupForm(); } });
-$("setDefault").addEventListener("click", () => isiFormSetting(PF[PLAT].std));
-$("s_pemrosesan").addEventListener("input", (e) => {
-  const dg = e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-  e.target.value = dg ? parseInt(dg, 10).toLocaleString("id-ID") : "";
-});
-$("setSave").addEventListener("click", () => {
-  const baru = {};
-  for (const k of kunciSet()) {
-    const raw = $(sid(k)).value.trim().replace(",", ".");
-    const v = raw === "" ? 0 : Number(raw);
-    if (!isFinite(v) || v < 0 || v > 100) { $("setErr").textContent = "Persentase harus berupa angka antara 0 sampai 100."; $(sid(k)).focus(); return; }
-    baru[k] = v;
-  }
-  baru.pemrosesan = digitsOf("s_pemrosesan");
-  const total = kunciSet().reduce((s, k) => s + baru[k], 0);
-  if (total >= 100) { $("setErr").textContent = "Total persentase potongan tidak boleh 100% atau lebih."; return; }
-  CFGS[PLAT] = baru; simpanLS(PF[PLAT].ls, baru);
-  tutupSetting(); render();
-  toast("Pengaturan tersimpan");
-});
 
 /* =============== KUNCI APLIKASI =============== */
 function tampilKunci(pesan) {
@@ -2403,11 +2480,6 @@ applyPlatform();
 renderStatus();
 tampil();
 infoLatar(); renderLatarPick();
-if (!bacaLS("pj-info-aff", false)) {   // pemberitahuan satu kali: afiliasi & pre order kini ikut Pengaturan
-  simpanLS("pj-info-aff", true);
-  const c = cfg();
-  if (c.affiliasi > 0 || (PLAT === "tiktok" && c.preorder > 0)) setTimeout(() => toast(`Komisi afiliasi ${fmtPct(c.affiliasi)}%${PLAT === "tiktok" ? ` dan pre order ${fmtPct(c.preorder)}%` : ""} sekarang selalu dihitung. Atur di Pengaturan, isi 0 untuk mematikan.`, 9000), 900);
-}
 if (!CONN.url) tampilKunci("URL Apps Script belum diisi. Buka index.html lalu isi SCRIPT_URL di bagian atas script.");
 else if (!CONN.kunci) tampilKunci("");
 else { bukaKunci(); sinkron(true); }
