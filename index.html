@@ -304,7 +304,36 @@
   .money .suf { left: auto; right: 14px; }
   .rincian-bar { margin: 4px 0 10px; }
   .receipt[hidden] { display: none; }
-  .card.pk { display: flex; gap: 12px; align-items: flex-start; }
+  .card.pk { display: flex; gap: 12px; align-items: flex-start; position: relative; }
+  .pk-left { flex: none; width: 96px; }
+  .pk-dl { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 13px; font-weight: 700; padding: 7px 0; border: 0; border-radius: 9px; background: var(--ink); color: #fff; cursor: pointer; }
+  .pk-dl:disabled { opacity: .5; }
+  .pk-chk { position: absolute; top: 6px; left: 6px; z-index: 2; width: 28px; height: 28px; border-radius: 8px; background: #fff; border: 1.5px solid var(--line); display: grid; place-items: center; cursor: pointer; }
+  .pk-chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--teal); cursor: pointer; }
+  .card.pk.dipilih { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(31,95,79,.18); }
+  .pk-u { font-size: 13px; font-weight: 700; margin-top: 4px; color: var(--green); }
+  .pk-u.loss { color: var(--red); }
+  .pk-u small { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .pk-it.hit { background: #fff1b8; outline: 1.5px solid #e0b93a; }
+  .pk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+  .pk-tools .input { width: auto; flex: 1 1 170px; padding: 9px 12px; font-size: 14px; }
+  .pk-selbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); font-size: 13.5px; }
+  .pk-selbar label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+  .pk-selbar input { width: 18px; height: 18px; accent-color: var(--teal); }
+  .pk-selbar .mini { padding: 8px 14px; font-size: 13.5px; background: var(--ink); color: #fff; }
+  .pk-selbar .mini:disabled { opacity: .4; }
+  .wmtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .wmtop .lbl { margin: 0; }
+  .wmtop .mini { padding: 7px 12px; font-size: 13px; background: #fff; }
+  #wmBody { margin-top: 12px; }
+  .mass-prev { max-height: 38vh; overflow-y: auto; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; margin-top: 12px; }
+  .mass-prev .mr { padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .mass-prev .mr:last-child { border-bottom: 0; }
+  .mass-prev .mr b { display: block; font-size: 13.5px; word-break: break-word; }
+  .mass-prev .mr span { color: var(--muted); }
+  .mass-prev .mr .up { color: var(--green); font-weight: 700; }
+  .mass-prev .mr .up.loss { color: var(--red); }
+
   .pk-thumb { flex: none; width: 96px; height: 96px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; color: var(--muted); font-size: 11px; text-align: center; padding: 4px; }
   .pk-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; margin: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
   .pk-main { flex: 1; min-width: 0; }
@@ -489,9 +518,11 @@
             </div>
           </div>
           <div class="wmbox">
-            <div class="lbl">Watermark</div>
-            <div id="wmList"></div>
-            <div class="info">Tulisan, warna (putih atau hitam), dan ukuran bisa diubah. Untuk menggeser, buka kunci (ikon gembok) lalu seret langsung di gambar atau pakai panah keyboard. Ikon target mengembalikan ke posisi awal.</div>
+            <div class="wmtop"><div class="lbl">Watermark</div><button class="mini" id="wmToggle" type="button" aria-expanded="true">Sembunyikan ▴</button></div>
+            <div id="wmBody">
+              <div id="wmList"></div>
+              <div class="info">Tulisan, warna (putih atau hitam), dan ukuran bisa diubah. Untuk menggeser, buka kunci (ikon gembok) lalu seret langsung di gambar atau pakai panah keyboard. Ikon target mengembalikan ke posisi awal.</div>
+            </div>
           </div>
         </div>
       </div>
@@ -532,7 +563,22 @@
       </div>
       <div class="status" id="pkStatus"></div>
       <div class="actions" id="pkBulk" hidden style="margin:0 0 12px"><button class="btn ghost" id="pkBulkBtn" type="button" style="flex:1"></button></div>
-      <div class="field"><input class="input" id="pkSearch" type="search" placeholder="Cari paket…" autocomplete="off"></div>
+      <div class="field" style="margin-bottom:10px"><input class="input" id="pkSearch" type="search" placeholder="Cari nama paket atau nama barang di dalamnya…" autocomplete="off"></div>
+      <div class="pk-tools">
+        <div class="bchips" id="pkFilter" role="group" aria-label="Filter platform"></div>
+        <select class="input" id="pkSort" aria-label="Urutkan paket">
+          <option value="baru">Urutkan: Terbaru diubah</option>
+          <option value="mahal">Harga termahal</option>
+          <option value="murah">Harga termurah</option>
+          <option value="untungMax">Untung terbanyak</option>
+          <option value="untungMin">Untung paling sedikit</option>
+        </select>
+      </div>
+      <div class="pk-selbar" id="pkSelBar">
+        <label><input type="checkbox" id="pkSelAll"><span>Centang semua yang tampil</span></label>
+        <span id="pkSelCount">0 dipilih</span>
+        <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga massal</button>
+      </div>
       <div id="pkList"></div>
     </section>
 
@@ -577,6 +623,41 @@
     <div class="actions">
       <button class="btn ghost" id="fCancel" type="button">Batal</button>
       <button class="btn" id="fSave" type="button">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ubah harga massal paket -->
+<div class="overlay" id="massOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="massTitle">
+    <h2 id="massTitle">Ubah harga massal</h2>
+    <p class="sub" id="massSub"></p>
+    <div class="field">
+      <label class="lbl" for="mMode">Cara mengubah harga jual</label>
+      <select class="input" id="mMode">
+        <option value="rp">Naikkan / turunkan sebesar Rp</option>
+        <option value="pct">Naikkan / turunkan sebesar %</option>
+        <option value="set">Samakan semua ke satu harga</option>
+        <option value="target">Targetkan untung bersih per paket</option>
+      </select>
+    </div>
+    <div class="row2">
+      <div class="field" id="mArahBox">
+        <label class="lbl" for="mArah">Arah</label>
+        <select class="input" id="mArah"><option value="1">Naikkan</option><option value="-1">Turunkan</option></select>
+      </div>
+      <div class="field">
+        <label class="lbl" for="mVal" id="mValLbl">Jumlah</label>
+        <input class="input" id="mVal" inputmode="decimal" placeholder="0" autocomplete="off">
+      </div>
+    </div>
+    <label class="wmon" style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px"><input type="checkbox" id="mBulat" checked><span>Bulatkan ke atas ke Rp 100 terdekat</span></label>
+    <label class="wmon" style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="mSnap" checked><span>Perbarui juga harga barang tersimpan di paket ke harga barang terbaru</span></label>
+    <div class="mass-prev" id="massPrev"></div>
+    <div class="err" id="massErr" role="alert"></div>
+    <div class="actions">
+      <button class="btn ghost" id="massCancel" type="button">Batal</button>
+      <button class="btn" id="massApply" type="button">Terapkan</button>
     </div>
   </div>
 </div>
@@ -666,13 +747,16 @@ function ubahSakelar(key, on) {
   c.on[key] = on; CFGS[PLAT].on[key] = on; simpanLS(PF[PLAT].ls, CFGS[PLAT]);
 }
 const tarifSnapshot = () => salinCfg(WORK[PLAT]);
-function terapkanTarif(pl, t) {   // hanya tarif kerja; pengaturan tersimpan tidak berubah
+function gabungTarif(pl, t) {
   const b = salinCfg(CFGS[pl]);
   if (t && typeof t === "object") {
     for (const k in PF[pl].std) if (typeof t[k] === "number" && isFinite(t[k]) && t[k] >= 0) b[k] = t[k];
     for (const k in PF[pl].on) if (t.on && typeof t.on[k] === "boolean") b.on[k] = t.on[k];
   }
-  WORK[pl] = b;
+  return b;
+}
+function terapkanTarif(pl, t) {   // hanya tarif kerja; pengaturan tersimpan tidak berubah
+  WORK[pl] = gabungTarif(pl, t);
 }
 
 // Biaya tambahan dalam persen, disimpan terpisah untuk tiap platform
@@ -910,11 +994,15 @@ $("newItem").addEventListener("click", () => bukaForm({ onSaved: (it) => tambahK
 /* =============== HITUNG & STRUK =============== */
 
 function hitung() {
-  const c = cfg();
-  const harga = num("harga"), modal = num("modal");
+  return hitungDari(PLAT, cfg(), { harga: num("harga"), modal: num("modal"), bll: num("bll"), ops: num("ops"), inv: num("inv"), custom: customList() });
+}
+
+// Perhitungan murni (dipakai kalkulator dan database paket)
+function hitungDari(PLAT, c, o) {
+  const harga = o.harga, modal = o.modal;
   const on = c.on || {}, proses = c.pemrosesan;
 
-  const cust = customList().map(x => ({
+  const cust = (o.custom || []).map(x => ({
     nama: (x.nama || "").trim() || "Biaya tambahan",
     rate: Math.min(Math.max(parseFloat(String(x.pct).replace(",", ".")) || 0, 0), 100) / 100,
     tipe: x.tipe
@@ -937,9 +1025,9 @@ function hitung() {
   cust.filter(x => x.tipe !== "pribadi").forEach(x => potPlat.push({ label: `${x.nama} (${fmtPct(x.rate * 100)}%)`, amt: Math.round(harga * x.rate), rate: x.rate }));
 
   const pribadi = [];
-  if (PLAT === "tiktok") pribadi.push({ label: "Biaya BLL", amt: num("bll"), fixed: true });
-  pribadi.push({ label: "Biaya operasional", amt: num("ops"), fixed: true });
-  pribadi.push({ label: "Komisi investor", amt: num("inv"), fixed: true });
+  if (PLAT === "tiktok") pribadi.push({ label: "Biaya BLL", amt: o.bll, fixed: true });
+  pribadi.push({ label: "Biaya operasional", amt: o.ops, fixed: true });
+  pribadi.push({ label: "Komisi investor", amt: o.inv, fixed: true });
   cust.filter(x => x.tipe === "pribadi").forEach(x => pribadi.push({ label: `${x.nama} (${fmtPct(x.rate * 100)}%)`, amt: Math.round(harga * x.rate), rate: x.rate }));
 
   const totalPlat = potPlat.reduce((s, x) => s + x.amt, 0);
@@ -950,7 +1038,7 @@ function hitung() {
   const totalRate = potPlat.reduce((s, x) => s + (x.rate || 0), 0) + pribadi.reduce((s, x) => s + (x.rate || 0), 0);
   const tetap = Math.round(proses) + modal + pribadi.filter(x => x.fixed).reduce((s, x) => s + x.amt, 0);
   const minJual = totalRate < 1 ? Math.ceil(tetap / (1 - totalRate)) : null;
-  return { harga, modal, potPlat, totalPlat, cair, pribadi, totalPribadi, untung, margin, minJual };
+  return { harga, modal, potPlat, totalPlat, cair, pribadi, totalPribadi, untung, margin, minJual, totalRate, tetap };
 }
 
 function segarLive(d) {
@@ -1209,7 +1297,26 @@ $("xlsExport").addEventListener("click", async () => {
   if (b) await kirimBerkas(b.hasil, b.nama, "Pilih “Simpan ke Berkas”", "");
 });
 
-// Simpan gambar saja: hanya gambar susunan produk (PNG)
+// Gambar hasil unduhan dijaga di bawah 1,5 MB: PNG dulu; kalau lebih besar, JPEG dengan kualitas setinggi mungkin yang masih muat (ukuran piksel baru dikecilkan sedikit kalau terpaksa)
+const BATAS_GAMBAR = 1.5 * 1024 * 1024;
+async function gambarDiBawah2MB(cv) {
+  const ke = (c, tipe, q) => new Promise(res => c.toBlob(res, tipe, q));
+  const png = await ke(cv, "image/png");
+  if (png && png.size < BATAS_GAMBAR) return { blob: png, ext: ".png", type: "image/png" };
+  let skala = 1, terakhir = null;
+  for (let t = 0; t < 6; t++) {
+    const c = document.createElement("canvas"); c.width = Math.round(cv.width * skala); c.height = Math.round(cv.height * skala);
+    const g = c.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, c.width, c.height);
+    for (const q of (t === 0 ? [0.98, 0.95, 0.92, 0.9, 0.87, 0.84, 0.8] : [0.92, 0.88, 0.84, 0.8])) {
+      const j = await ke(c, "image/jpeg", q);
+      if (j) { terakhir = j; if (j.size < BATAS_GAMBAR) return { blob: j, ext: ".jpg", type: "image/jpeg" }; }
+    }
+    skala *= 0.92;
+  }
+  return { blob: terakhir || png, ext: terakhir ? ".jpg" : ".png", type: terakhir ? "image/jpeg" : "image/png" };
+}
+
+// Simpan gambar saja: hanya gambar susunan produk (di bawah 2 MB)
 $("imgExport").addEventListener("click", async () => {
   if (!PAKET.some(r => r.chosen)) { toast("Pilih barang di Isi Paket dulu"); return; }
   const btn = $("imgExport"), teks = btn.textContent;
@@ -1220,12 +1327,12 @@ $("imgExport").addEventListener("click", async () => {
       toast(r.hilang && r.hilang.length ? "Gambar belum diupload untuk: " + r.hilang.slice(0, 3).join(", ") + (r.hilang.length > 3 ? "…" : "") : "Gambar susunan tidak bisa dibuat", 5000);
       return;
     }
-    const png = await new Promise(res => gambarSusunan(r.st, -1).toBlob(res, "image/png"));
+    const hasilGbr = await gambarDiBawah2MB(gambarSusunan(r.st, -1));
     const nama = $("nama").value.trim() || "Susunan paket";
     const cat = [];
     if (r.hilang && r.hilang.length) cat.push("gambar belum ada: " + r.hilang.slice(0, 3).join(", ") + (r.hilang.length > 3 ? "…" : ""));
     if (r.tanpaTinggi && r.tanpaTinggi.length) cat.push("tinggi belum diisi untuk " + r.tanpaTinggi.length + " barang");
-    await kirimBerkas([{ blob: png, name: namaFile($("nama").value.trim() ? nama + " - Susunan" : nama, ".png"), type: "image/png" }], nama, "Pilih “Simpan Gambar”", cat.join("; "));
+    await kirimBerkas([{ blob: hasilGbr.blob, name: namaFile($("nama").value.trim() ? nama + " - Susunan" : nama, hasilGbr.ext), type: hasilGbr.type }], nama, "Pilih “Simpan Gambar”", cat.join("; "));
   } catch (e) { toast("Gagal membuat gambar: " + (e.message || e), 5000); }
   finally { btn.disabled = false; btn.textContent = teks; }
 });
@@ -1477,6 +1584,37 @@ function tombolSalin(ambil, pesan, label) {
   return b;
 }
 
+let pkPlat = "semua";          // filter platform: semua | shopee | tiktok
+const PKSEL = new Set();        // id paket yang dicentang
+let pkTampil = [];              // paket yang sedang tampil (setelah filter + cari)
+
+function hitungPaket(p, hargaBaru) {   // untung paket memakai harga barang terbaru di Database barang
+  const d = p.data || {}; if (!PF[p.plat]) return null;
+  const its = d.items || [];
+  const modal = its.reduce((t, x) => { const it = findByName(x.n); return t + Math.round(it ? bijiOf(it) : (Number(x.s) || 0)); }, 0);
+  const c = d.tarif ? gabungTarif(p.plat, d.tarif) : CFGS[p.plat];
+  return hitungDari(p.plat, c, { harga: hargaBaru != null ? hargaBaru : (Number(d.harga) || 0), modal, bll: Number(d.bll) || 0, ops: Number(d.ops) || 0, inv: Number(d.inv) || 0, custom: d.custom || [] });
+}
+const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
+
+function segarSelBar() {
+  const n = PKSEL.size;
+  $("pkSelCount").textContent = n + " dipilih";
+  $("pkMassBtn").disabled = n === 0;
+  const tampilId = pkTampil.map(p => p.id), semua = tampilId.length > 0 && tampilId.every(id => PKSEL.has(id));
+  $("pkSelAll").checked = semua;
+  $("pkSelAll").disabled = !tampilId.length;
+}
+function renderPkFilter() {
+  const box = $("pkFilter"); box.innerHTML = "";
+  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || p.plat === pl).length;
+  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"]].forEach(([k, l]) => {
+    const b = mk("button", "bchip" + (pkPlat === k ? " on" : ""), l + " (" + hit(k) + ")"); b.type = "button";
+    b.addEventListener("click", () => { pkPlat = k; renderPaketDb(); });
+    box.append(b);
+  });
+}
+
 function renderPaketDb() {
   if ($("pgPaket").hidden) return;
   renderPaketStatus();
@@ -1484,16 +1622,37 @@ function renderPaketDb() {
   const belum = PAKETDB.filter(p => !(p.data && p.data.tarif) && PF[p.plat]).length;
   $("pkBulk").hidden = !belum;
   if (belum && !$("pkBulkBtn").disabled) $("pkBulkBtn").textContent = "Catat tarif saat ini ke " + belum + " paket yang belum tercatat";
-  const q = $("pkSearch").value.trim().toLowerCase();
+  [...PKSEL].forEach(id => { if (!PAKETDB.some(p => p.id === id)) PKSEL.delete(id); });
+  renderPkFilter();
+  const q = $("pkSearch").value.trim().toLowerCase(), kata = q.split(/\s+/).filter(Boolean);
   const list = $("pkList"); list.innerHTML = "";
-  const arr = [...PAKETDB].sort((a, b) => (b.ts || 0) - (a.ts || 0)).filter(p => {
+  const U = new Map(); PAKETDB.forEach(p => U.set(p.id, hitungPaket(p)));
+  const untungDari = (p) => { const u = U.get(p.id); return u && (Number((p.data || {}).harga) || 0) > 0 ? u.untung : null; };
+  const urut = $("pkSort").value;
+  const hargaDari = (p) => Number((p.data || {}).harga) || 0;
+  const cmpNull = (fa, fb, desc) => (a, b) => { const x = fa(a), y = fb(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return desc ? y - x : x - y; };
+  const sorter = {
+    baru: (a, b) => (b.ts || 0) - (a.ts || 0),
+    mahal: (a, b) => hargaDari(b) - hargaDari(a),
+    murah: (a, b) => hargaDari(a) - hargaDari(b),
+    untungMax: cmpNull(untungDari, untungDari, true),
+    untungMin: cmpNull(untungDari, untungDari, false)
+  }[urut] || ((a, b) => (b.ts || 0) - (a.ts || 0));
+  // Pencarian: nama paket ATAU nama barang di dalam paket (mis. "Hockguan" menemukan semua paket yang berisi Hockguan)
+  const arr = [...PAKETDB].filter(p => {
+    if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
     const its = (p.data && p.data.items) || [];
-    return !q || q.split(/\s+/).every(w => (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase().includes(w));
-  });
+    const gudang = (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase();
+    return !kata.length || kata.every(w => gudang.includes(w));
+  }).sort(sorter);
+  pkTampil = arr; segarSelBar();
   if (!arr.length) { list.append(mk("div", "empty", PAKETDB.length ? "Tidak ada paket yang cocok." : "Belum ada paket. Susun paket di kalkulator, lalu ketuk “Simpan ke database”.")); return; }
   arr.forEach(p => {
     const d = p.data || {}, its = d.items || [];
-    const c = mk("div", "card pk clickable");
+    const c = mk("div", "card pk clickable" + (PKSEL.has(p.id) ? " dipilih" : ""));
+    const chk = mk("label", "pk-chk"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = PKSEL.has(p.id); cb.setAttribute("aria-label", "Centang paket " + pkNama(p));
+    chk.append(cb); chk.addEventListener("click", (e) => e.stopPropagation());
+    cb.addEventListener("change", () => { if (cb.checked) PKSEL.add(p.id); else PKSEL.delete(p.id); c.classList.toggle("dipilih", cb.checked); segarSelBar(); });
     const th = mk("div", "pk-thumb"), thImg = document.createElement("img"); thImg.alt = ""; thImg.hidden = true;
     const thTx = mk("span", "", "…"); th.append(thImg, thTx);
     const main = mk("div", "pk-main"), top = mk("div", "top");
@@ -1501,6 +1660,14 @@ function renderPaketDb() {
     top.append(nmEl, mk("div", "pb", PF[p.plat] ? PF[p.plat].nama : String(p.plat)));
     const subEl = mk("div", "sub", its.length + " jenis" + (d.berat ? " · " + fmtG(d.berat) : "") + " · Harga jual " + rp(d.harga || 0) + " ");
     subEl.append(tombolSalin(() => String(Math.round(d.harga || 0)), "Harga disalin (angka saja)", "Salin harga jual"));
+    // Untung bersih per paket (memakai harga barang terbaru)
+    const hu = U.get(p.id), uEl = mk("div", "pk-u");
+    if (!hu || !(Number(d.harga) > 0)) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (harga jual kosong)."; }
+    else {
+      const mt = (Math.round(hu.margin * 10) / 10).toString().replace(".", ",");
+      uEl.classList.toggle("loss", hu.untung < 0);
+      uEl.append(document.createTextNode((hu.untung < 0 ? "Rugi " : "Untung ") + teksUntung(hu.untung).replace(/^- /, "- ") + " "), Object.assign(mk("small", "", "· margin " + mt + "%" + (hu.modal ? " · modal " + rp(hu.modal) : ""))));
+    }
     const tr = d.tarif, tarifEl = mk("div", "sub tarif" + (tr ? "" : " warn"));
     if (!tr) tarifEl.textContent = "Tarif belum tercatat. Buka paketnya lalu Simpan ke database.";
     else {
@@ -1510,20 +1677,22 @@ function renderPaketDb() {
       a.push(o.affiliasi ? "Afiliasi " + fmtPct(tr.affiliasi || 0) + "%" : "Tanpa afiliasi");
       tarifEl.textContent = a.join(" · ");
     }
-    main.append(top, subEl, tarifEl);
-    // ikon kecil + nama untuk tiap barang di paket
+    main.append(top, subEl, uEl, tarifEl);
+    // ikon kecil + nama untuk tiap barang di paket (yang cocok dengan pencarian ditandai kuning)
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];
     its.forEach(x => grp.set(x.n, (grp.get(x.n) || 0) + 1));
     grp.forEach((k, n) => {
-      const chip = mk("span", "pk-it"), ic = mk("span", "ico"), lt = mk("span", "", n.trim().charAt(0).toUpperCase()), im = document.createElement("img");
+      const cocokCari = kata.length && kata.some(w => n.toLowerCase().includes(w));
+      const chip = mk("span", "pk-it" + (cocokCari ? " hit" : "")), ic = mk("span", "ico"), lt = mk("span", "", n.trim().charAt(0).toUpperCase()), im = document.createElement("img");
       im.alt = ""; im.hidden = true; ic.append(lt, im); chip.append(ic, document.createTextNode(n));
       if (k > 1) chip.append(mk("b", "", "×" + k));
       wrap.append(chip); icons.push({ n, im, lt });
     });
     main.append(wrap);
-    const ops = mk("div", "ops"), bk = mk("button", "", "Buka"), hp = mk("button", "del", "Hapus");
-    bk.type = hp.type = "button"; ops.append(bk, hp); main.append(ops);
-    c.append(th, main);
+    const ops = mk("div", "ops"), dl = mk("button", "pk-dl", "Unduh"), bk = mk("button", "", "Buka"), hp = mk("button", "del", "Hapus");
+    dl.type = bk.type = hp.type = "button"; ops.append(bk, hp); main.append(ops);
+    const kiri = mk("div", "pk-left"); kiri.append(th, dl);   // tombol Unduh tepat di bawah gambar
+    c.append(chk, kiri, main);
     const pasang = (img, blob, after) => { const u = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(u); after(); }; img.src = u; };
     c._muat = async () => {
       icons.forEach(o => ambilRecHemat(o.n).then(rec => { if (rec && rec.blob) pasang(o.im, rec.blob, () => { o.im.hidden = false; o.lt.hidden = true; }); }));
@@ -1533,15 +1702,111 @@ function renderPaketDb() {
     };
     if (obsPk) obsPk.observe(c); else c._muat();
     c.addEventListener("click", () => bukaPaket(p));
+    dl.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      dl.disabled = true; const t0 = dl.textContent; dl.textContent = "Membuat…";
+      try {
+        const st = await bangunStPaket(p);
+        if (!st) { toast("Paket ini belum punya susunan gambar lengkap. Buka paketnya, susun gambar, lalu Simpan ke database.", 5500); return; }
+        const r = await gambarDiBawah2MB(gambarSusunan(st, -1));
+        await kirimBerkas([{ blob: r.blob, name: namaFile(pkNama(p) + " - Susunan", r.ext), type: r.type }], pkNama(p), "Pilih “Simpan Gambar”", "");
+      } catch (err) { toast("Gagal mengunduh gambar: " + (err.message || err), 5000); }
+      finally { dl.disabled = false; dl.textContent = t0; }
+    });
     hp.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (!confirm("Hapus paket “" + pkNama(p) + "” dari database?")) return;
-      try { await panggilAman("paketHapus", { id: p.id }); PAKETDB = PAKETDB.filter(x => x.id !== p.id); simpanLS("pj-paketdb", PAKETDB); IMGDB.del("pk:" + p.id); if (CURPAKET === p.id) { CURPAKET = null; tampilPaketAktif(null); } renderPaketDb(); toast("Paket dihapus"); }
+      try { await panggilAman("paketHapus", { id: p.id }); PAKETDB = PAKETDB.filter(x => x.id !== p.id); PKSEL.delete(p.id); simpanLS("pj-paketdb", PAKETDB); IMGDB.del("pk:" + p.id); if (CURPAKET === p.id) { CURPAKET = null; tampilPaketAktif(null); } renderPaketDb(); toast("Paket dihapus"); }
       catch (err) { toast(err.message, 4500); }
     });
     list.append(c);
   });
 }
+
+/* ---- Ubah harga massal untuk paket yang dicentang ---- */
+const bulat100 = (v) => Math.ceil(v / 100) * 100;
+function hargaBaruMassal(p, mode, arah, val, bulat) {
+  const lama = Number((p.data || {}).harga) || 0;
+  let h = lama;
+  if (mode === "rp") h = lama + arah * val;
+  else if (mode === "pct") h = lama * (1 + arah * val / 100);
+  else if (mode === "set") h = val;
+  else if (mode === "target") {
+    const u = hitungPaket(p, lama);
+    if (!u || u.totalRate >= 1) return null;
+    h = (val + u.tetap) / (1 - u.totalRate);
+  }
+  if (!isFinite(h)) return null;
+  h = bulat ? bulat100(h) : Math.round(h);
+  return Math.max(0, h);
+}
+function bacaMassal() {
+  const mode = $("mMode").value, arah = Number($("mArah").value) || 1;
+  const val = parseFloat(String($("mVal").value).replace(/\./g, "").replace(",", ".")) || 0;
+  return { mode, arah, val, bulat: $("mBulat").checked };
+}
+function segarMassalForm() {
+  const m = $("mMode").value;
+  $("mArahBox").style.display = (m === "rp" || m === "pct") ? "" : "none";
+  $("mValLbl").textContent = m === "pct" ? "Persen (%)" : m === "set" ? "Harga jual (Rp)" : m === "target" ? "Untung bersih (Rp)" : "Jumlah (Rp)";
+  $("mVal").placeholder = m === "pct" ? "Contoh: 5" : "Contoh: 1000";
+}
+function segarMassalPrev() {
+  const { mode, arah, val, bulat } = bacaMassal();
+  const box = $("massPrev"); box.innerHTML = "";
+  const target = PAKETDB.filter(p => PKSEL.has(p.id));
+  target.forEach(p => {
+    const lama = Number((p.data || {}).harga) || 0, hb = val > 0 || mode === "rp" || mode === "pct" ? hargaBaruMassal(p, mode, arah, val, bulat) : lama;
+    const row = mk("div", "mr"), uL = hitungPaket(p, lama), uB = hb != null ? hitungPaket(p, hb) : null;
+    row.append(mk("b", "", pkNama(p) + " · " + (PF[p.plat] ? PF[p.plat].nama : "")));
+    const l1 = mk("div", "", ""); l1.append(mk("span", "", "Harga jual "), document.createTextNode(rp(lama) + " → " + (hb == null ? "?" : rp(hb))));
+    const l2 = mk("div", "", ""); l2.append(mk("span", "", "Untung "), document.createTextNode((uL ? teksUntung(uL.untung) : "–") + " → "));
+    const up = mk("span", "up" + (uB && uB.untung < 0 ? " loss" : ""), uB ? teksUntung(uB.untung) : "–"); l2.append(up);
+    row.append(l1, l2); box.append(row);
+  });
+}
+function bukaMassal() {
+  if (!PKSEL.size) return;
+  $("massSub").textContent = PKSEL.size + " paket dipilih. Hasilnya terlihat di bawah sebelum disimpan.";
+  $("mVal").value = ""; $("massErr").textContent = ""; $("massApply").disabled = false; $("massApply").textContent = "Terapkan";
+  segarMassalForm(); segarMassalPrev(); $("massOv").classList.add("show");
+  setTimeout(() => $("mVal").focus(), 60);
+}
+async function terapkanMassal() {
+  const { mode, arah, val, bulat } = bacaMassal();
+  if (!(val > 0)) { $("massErr").textContent = "Isi jumlahnya dulu."; return; }
+  if (!CONN.url || !CONN.kunci) { $("massErr").textContent = "Belum terhubung ke Apps Script."; return; }
+  const target = PAKETDB.filter(p => PKSEL.has(p.id));
+  const hasil = target.map(p => ({ p, hb: hargaBaruMassal(p, mode, arah, val, bulat) }));
+  if (hasil.some(x => x.hb == null)) { $("massErr").textContent = "Ada paket yang harganya tidak bisa dihitung."; return; }
+  if (!confirm("Ubah harga jual " + hasil.length + " paket? Perubahan langsung disimpan ke database online.")) return;
+  const snap = $("mSnap").checked, btn = $("massApply"); btn.disabled = true; let k = 0, ok = 0;
+  try {
+    for (const { p, hb } of hasil) {
+      btn.textContent = "Menyimpan " + (++k) + "/" + hasil.length + "…";
+      const data = { ...p.data, harga: hb };
+      if (snap) data.items = (p.data.items || []).map(x => { const it = findByName(x.n); return { ...x, s: it ? Math.round(bijiOf(it)) : x.s }; });
+      const j = await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data, thumb: "" });
+      p.data = data; p.ts = Number(j.ts) || Date.now(); ok++;
+      simpanLS("pj-paketdb", PAKETDB);
+    }
+    $("massOv").classList.remove("show"); PKSEL.clear();
+    toast(ok + " paket sudah diperbarui harganya.", 3500);
+  } catch (e) { $("massErr").textContent = "Berhenti di paket ke-" + k + " (" + ok + " berhasil): " + e.message; }
+  finally { btn.disabled = false; btn.textContent = "Terapkan"; renderPaketDb(); }
+}
+$("pkSort").addEventListener("change", renderPaketDb);
+$("pkSelAll").addEventListener("change", () => {
+  const on = $("pkSelAll").checked;
+  pkTampil.forEach(p => on ? PKSEL.add(p.id) : PKSEL.delete(p.id));
+  renderPaketDb();
+});
+$("pkMassBtn").addEventListener("click", bukaMassal);
+["mMode", "mArah", "mBulat"].forEach(id => $(id).addEventListener("change", () => { segarMassalForm(); segarMassalPrev(); }));
+$("mVal").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.,]/g, ""); segarMassalPrev(); });
+$("massCancel").addEventListener("click", () => $("massOv").classList.remove("show"));
+$("massApply").addEventListener("click", terapkanMassal);
+$("massOv").addEventListener("click", (e) => { if (e.target === $("massOv")) $("massOv").classList.remove("show"); });
 
 function tampilPaketAktif(rec) {
   const e = $("paketAktif");
@@ -1733,7 +1998,7 @@ function buatThumbPaket(pk) {
   }
   return sedangThumb.get(pk.id);
 }
-async function genThumbPaket(pk) {
+async function bangunStPaket(pk) {   // susunan gambar dari data paket tersimpan (tanpa membuka paket)
   const d = pk.data || {}, sv = d.susun, its = d.items || [];
   if (!sv || !Array.isArray(sv.items) || !its.length || sv.items.length !== its.length) return null;
   const cvs = [];
@@ -1746,7 +2011,12 @@ async function genThumbPaket(pk) {
     return { cv, h: o.h, w, x: o.x + o.w / 2 - w / 2, y: o.y, z: o.z };
   });
   if (items.some(x => !x)) return null;
-  const { blob, b64 } = await thumbPaketB64({ items, latar, wm: Array.isArray(sv.wm) ? muatWM(sv.wm) : null });
+  return { items, latar, wm: Array.isArray(sv.wm) ? muatWM(sv.wm) : null };
+}
+async function genThumbPaket(pk) {
+  const st = await bangunStPaket(pk);
+  if (!st) return null;
+  const { blob, b64 } = await thumbPaketB64(st);
   const key = "pk:" + pk.id;
   await IMGDB.put(key, { blob, ts: pk.ts || 0, pending: false, nama: key });
   pk.th = 1;
@@ -1906,6 +2176,14 @@ function renderWM() {
   });
 }
 renderWM();
+let WMOPEN = bacaLS("pj-wmopen", true) !== false;
+function segarWMBuka() {
+  $("wmBody").hidden = !WMOPEN;
+  $("wmToggle").textContent = WMOPEN ? "Sembunyikan ▴" : "Munculkan ▾";
+  $("wmToggle").setAttribute("aria-expanded", String(WMOPEN));
+}
+$("wmToggle").addEventListener("click", () => { WMOPEN = !WMOPEN; simpanLS("pj-wmopen", WMOPEN); segarWMBuka(); });
+segarWMBuka();
 
 
 /* =============== FORM BARANG =============== */
