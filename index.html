@@ -322,6 +322,17 @@
   .pk-selbar input { width: 18px; height: 18px; accent-color: var(--teal); }
   .pk-selbar .mini { padding: 8px 14px; font-size: 13.5px; background: var(--ink); color: #fff; }
   .pk-selbar .mini:disabled { opacity: .4; }
+  .tgrid { display: grid; grid-template-columns: 1fr 84px 104px; gap: 6px 8px; align-items: center; margin: 8px 0 12px; }
+  .tgrid label { font-size: 13px; }
+  .tgrid .input { padding: 7px 9px; font-size: 14px; }
+  .tgrid .tk { font-size: 11.5px; color: var(--muted); }
+  .sec { font-size: 13px; font-weight: 700; margin: 14px 0 4px; }
+  .pk-ed { margin-top: 8px; padding: 10px; background: var(--paper-2); border-radius: 10px; }
+  .pk-ed .r { display: flex; gap: 8px; align-items: center; }
+  .pk-ed .input { flex: 1; padding: 8px 10px; font-size: 14px; }
+  .pk-ed button { font: inherit; font-size: 13px; font-weight: 700; border: 0; border-radius: 9px; padding: 8px 12px; cursor: pointer; background: var(--ink); color: #fff; }
+  .pk-ed button.x { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
+  .pk-ed .pv { font-size: 13px; margin-top: 6px; }
   .wmtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .wmtop .lbl { margin: 0; }
   .wmtop .mini { padding: 7px 12px; font-size: 13px; background: #fff; }
@@ -577,7 +588,7 @@
       <div class="pk-selbar" id="pkSelBar">
         <label><input type="checkbox" id="pkSelAll"><span>Centang semua yang tampil</span></label>
         <span id="pkSelCount">0 dipilih</span>
-        <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga massal</button>
+        <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga / potongan</button>
       </div>
       <div id="pkList"></div>
     </section>
@@ -627,32 +638,41 @@
   </div>
 </div>
 
-<!-- Ubah harga massal paket -->
+<!-- Ubah harga & potongan massal paket -->
 <div class="overlay" id="massOv">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="massTitle">
-    <h2 id="massTitle">Ubah harga massal</h2>
+    <h2 id="massTitle">Ubah harga & potongan massal</h2>
     <p class="sub" id="massSub"></p>
+    <div class="sec">1. Harga jual</div>
     <div class="field">
-      <label class="lbl" for="mMode">Cara mengubah harga jual</label>
-      <select class="input" id="mMode">
+      <select class="input" id="mMode" aria-label="Cara mengubah harga jual">
+        <option value="none">Harga jual tidak diubah</option>
         <option value="rp">Naikkan / turunkan sebesar Rp</option>
         <option value="pct">Naikkan / turunkan sebesar %</option>
         <option value="set">Samakan semua ke satu harga</option>
         <option value="target">Targetkan untung bersih per paket</option>
       </select>
     </div>
-    <div class="row2">
+    <div class="row2" id="mRow">
       <div class="field" id="mArahBox">
         <label class="lbl" for="mArah">Arah</label>
         <select class="input" id="mArah"><option value="1">Naikkan</option><option value="-1">Turunkan</option></select>
       </div>
-      <div class="field">
+      <div class="field" id="mValBox">
         <label class="lbl" for="mVal" id="mValLbl">Jumlah</label>
         <input class="input" id="mVal" inputmode="decimal" placeholder="0" autocomplete="off">
       </div>
     </div>
-    <label class="wmon" style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px"><input type="checkbox" id="mBulat" checked><span>Bulatkan ke atas ke Rp 100 terdekat</span></label>
-    <label class="wmon" style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="mSnap" checked><span>Perbarui juga harga barang tersimpan di paket ke harga barang terbaru</span></label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:4px"><input type="checkbox" id="mBulat" checked><span>Bulatkan harga ke atas ke Rp 100 terdekat</span></label>
+    <div class="sec">2. Potongan / tarif <span style="font-weight:400;color:var(--muted)">(kosongkan yang tidak diubah)</span></div>
+    <div class="field" style="margin-bottom:0">
+      <select class="input" id="tMode" aria-label="Cara mengubah potongan">
+        <option value="set">Ganti jadi nilai baru</option>
+        <option value="add">Tambah / kurangi poin (boleh minus, mis. -1)</option>
+      </select>
+    </div>
+    <div class="tgrid" id="tGrid"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="mSnap" checked><span>Perbarui juga harga barang tersimpan di paket ke harga barang terbaru</span></label>
     <div class="mass-prev" id="massPrev"></div>
     <div class="err" id="massErr" role="alert"></div>
     <div class="actions">
@@ -1588,11 +1608,11 @@ let pkPlat = "semua";          // filter platform: semua | shopee | tiktok
 const PKSEL = new Set();        // id paket yang dicentang
 let pkTampil = [];              // paket yang sedang tampil (setelah filter + cari)
 
-function hitungPaket(p, hargaBaru) {   // untung paket memakai harga barang terbaru di Database barang
+function hitungPaket(p, hargaBaru, tarifBaru) {   // untung paket memakai harga barang terbaru di Database barang
   const d = p.data || {}; if (!PF[p.plat]) return null;
   const its = d.items || [];
   const modal = its.reduce((t, x) => { const it = findByName(x.n); return t + Math.round(it ? bijiOf(it) : (Number(x.s) || 0)); }, 0);
-  const c = d.tarif ? gabungTarif(p.plat, d.tarif) : CFGS[p.plat];
+  const c = tarifBaru || (d.tarif ? gabungTarif(p.plat, d.tarif) : CFGS[p.plat]);
   return hitungDari(p.plat, c, { harga: hargaBaru != null ? hargaBaru : (Number(d.harga) || 0), modal, bll: Number(d.bll) || 0, ops: Number(d.ops) || 0, inv: Number(d.inv) || 0, custom: d.custom || [] });
 }
 const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
@@ -1689,8 +1709,37 @@ function renderPaketDb() {
       wrap.append(chip); icons.push({ n, im, lt });
     });
     main.append(wrap);
-    const ops = mk("div", "ops"), dl = mk("button", "pk-dl", "Unduh"), bk = mk("button", "", "Buka"), hp = mk("button", "del", "Hapus");
-    dl.type = bk.type = hp.type = "button"; ops.append(bk, hp); main.append(ops);
+    const ops = mk("div", "ops"), dl = mk("button", "pk-dl", "Unduh"), eh = mk("button", "", "Ubah harga"), bk = mk("button", "", "Buka"), hp = mk("button", "del", "Hapus");
+    dl.type = eh.type = bk.type = hp.type = "button"; ops.append(eh, bk, hp);
+    // Ubah harga jual langsung dari database (tanpa membuka paket), untung berubah secara langsung
+    const ed = mk("div", "pk-ed"); ed.hidden = true;
+    const edR = mk("div", "r"), hin = document.createElement("input"); hin.className = "input"; hin.inputMode = "numeric"; hin.placeholder = "Harga jual baru"; hin.setAttribute("aria-label", "Harga jual baru");
+    const edS = mk("button", "", "Simpan"), edB = mk("button", "x", "Batal"); edS.type = edB.type = "button";
+    const pv = mk("div", "pv"); edR.append(hin, edS, edB); ed.append(edR, pv);
+    ed.addEventListener("click", (e) => e.stopPropagation());
+    const segarPv = () => {
+      const v = Number(hin.value.replace(/\D/g, "")) || 0, uB = hitungPaket(p, v), uL = hitungPaket(p, Number(d.harga) || 0);
+      if (!uB || !v) { pv.textContent = "Isi harga jual baru."; pv.style.color = ""; return; }
+      const sel = uL ? uB.untung - uL.untung : 0;
+      pv.textContent = "Untung jadi " + teksUntung(uB.untung) + " (" + (sel >= 0 ? "+ " : "- ") + rp(Math.abs(sel)) + " dari sekarang) · margin " + (Math.round(uB.margin * 10) / 10).toString().replace(".", ",") + "%";
+      pv.style.color = uB.untung < 0 ? "var(--red)" : "var(--green)";
+    };
+    hin.addEventListener("input", () => { hin.value = hin.value.replace(/\D/g, ""); segarPv(); });
+    eh.addEventListener("click", (e) => { e.stopPropagation(); ed.hidden = !ed.hidden; if (!ed.hidden) { hin.value = String(Math.round(d.harga || 0)); segarPv(); hin.focus(); hin.select(); } });
+    edB.addEventListener("click", () => { ed.hidden = true; });
+    edS.addEventListener("click", async () => {
+      const v = Number(hin.value.replace(/\D/g, "")) || 0;
+      if (!(v > 0)) { toast("Isi harga jual dulu", 2500); return; }
+      if (!CONN.url || !CONN.kunci) { toast("Belum terhubung ke Apps Script.", 3500); return; }
+      edS.disabled = true; edS.textContent = "Menyimpan…";
+      try {
+        const data = { ...p.data, harga: v };
+        const j = await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data, thumb: "" });
+        p.data = data; p.ts = Number(j.ts) || Date.now(); simpanLS("pj-paketdb", PAKETDB);
+        toast("Harga jual disimpan: " + rp(v), 3000); renderPaketDb();
+      } catch (err) { toast(err.message, 4500); edS.disabled = false; edS.textContent = "Simpan"; }
+    });
+    main.append(ops, ed);
     const kiri = mk("div", "pk-left"); kiri.append(th, dl);   // tombol Unduh tepat di bawah gambar
     c.append(chk, kiri, main);
     const pasang = (img, blob, after) => { const u = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(u); after(); }; img.src = u; };
@@ -1723,19 +1772,60 @@ function renderPaketDb() {
   });
 }
 
-/* ---- Ubah harga massal untuk paket yang dicentang ---- */
+/* ---- Ubah harga jual + potongan massal untuk paket yang dicentang ---- */
 const bulat100 = (v) => Math.ceil(v / 100) * 100;
-function hargaBaruMassal(p, mode, arah, val, bulat) {
-  const lama = Number((p.data || {}).harga) || 0;
+const LABEL_TARIF = { platform: "Biaya platform (%)", dinamis: "Komisi dinamis TikTok (%)", boost: "XTRA Boost TikTok (%)", preorder: "Pre order TikTok (%)", xtra: "Gratis Ongkir XTRA Shopee (%)", promo: "Promo Xtra Shopee (%)", pph22: "PPh 22 (%)", affiliasi: "Komisi afiliasi (%)", pemrosesan: "Biaya pemrosesan (Rp)" };
+const URUT_TARIF = ["platform", "dinamis", "boost", "xtra", "promo", "preorder", "affiliasi", "pph22", "pemrosesan"];
+const KUNCI_SAKELAR = ["boost", "preorder", "xtra", "promo", "affiliasi"];
+function bangunTGrid() {
+  const g = $("tGrid"); g.innerHTML = "";
+  URUT_TARIF.forEach(k => {
+    const l = mk("label", "", LABEL_TARIF[k]); l.htmlFor = "t_" + k;
+    const i = document.createElement("input"); i.className = "input"; i.id = "t_" + k; i.inputMode = "decimal"; i.placeholder = "–"; i.autocomplete = "off";
+    g.append(l, i);
+    if (KUNCI_SAKELAR.includes(k)) {
+      const sl = document.createElement("select"); sl.className = "input"; sl.id = "ts_" + k; sl.setAttribute("aria-label", "Status " + LABEL_TARIF[k]);
+      [["", "Biarkan"], ["1", "Aktifkan"], ["0", "Matikan"]].forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sl.append(o); });
+      g.append(sl);
+    } else g.append(mk("span", "tk", ""));
+  });
+}
+function bacaTarifMassal() {
+  const mode = $("tMode").value, vals = {}, sw = {};
+  URUT_TARIF.forEach(k => {
+    const t = String($("t_" + k).value).trim().replace(/\./g, "").replace(",", ".");
+    const n = parseFloat(t);
+    vals[k] = t !== "" && t !== "-" && isFinite(n) ? n : null;
+    if (KUNCI_SAKELAR.includes(k)) { const v = $("ts_" + k).value; sw[k] = v === "" ? null : v === "1"; }
+  });
+  return { mode, vals, sw };
+}
+function tarifBaruMassal(p, tm) {   // null kalau tidak ada tarif yang berubah untuk paket ini
+  const pf = PF[p.plat]; if (!pf) return null;
+  const b = gabungTarif(p.plat, (p.data || {}).tarif); let ubah = false;
+  for (const k in pf.std) {
+    const v = tm.vals[k]; if (v == null) continue;
+    b[k] = Math.max(0, tm.mode === "add" ? (Number(b[k]) || 0) + v : v); ubah = true;
+  }
+  for (const k in pf.on) {
+    const v = tm.sw[k]; if (v == null) continue;
+    b.on[k] = v; ubah = true;
+    if (v && !(b[k] > 0)) b[k] = pf.std[k];
+  }
+  return ubah ? b : null;
+}
+function hargaBaruMassal(p, hm, tarifB) {
+  const lama = Number((p.data || {}).harga) || 0, { mode, arah, val, bulat } = hm;
   let h = lama;
   if (mode === "rp") h = lama + arah * val;
   else if (mode === "pct") h = lama * (1 + arah * val / 100);
   else if (mode === "set") h = val;
   else if (mode === "target") {
-    const u = hitungPaket(p, lama);
+    const u = hitungPaket(p, lama, tarifB || undefined);
     if (!u || u.totalRate >= 1) return null;
     h = (val + u.tetap) / (1 - u.totalRate);
   }
+  if (mode === "none") return lama;
   if (!isFinite(h)) return null;
   h = bulat ? bulat100(h) : Math.round(h);
   return Math.max(0, h);
@@ -1745,53 +1835,67 @@ function bacaMassal() {
   const val = parseFloat(String($("mVal").value).replace(/\./g, "").replace(",", ".")) || 0;
   return { mode, arah, val, bulat: $("mBulat").checked };
 }
+function rencanaMassal(p, hm, tm) {
+  const lama = Number((p.data || {}).harga) || 0, tarifB = tarifBaruMassal(p, tm);
+  const hb = (hm.mode === "none" || hm.val > 0) ? hargaBaruMassal(p, hm, tarifB) : lama;
+  return { lama, hb, tarifB, uL: hitungPaket(p, lama), uB: hb != null ? hitungPaket(p, hb, tarifB || undefined) : null };
+}
 function segarMassalForm() {
   const m = $("mMode").value;
+  $("mRow").style.display = m === "none" ? "none" : "";
   $("mArahBox").style.display = (m === "rp" || m === "pct") ? "" : "none";
   $("mValLbl").textContent = m === "pct" ? "Persen (%)" : m === "set" ? "Harga jual (Rp)" : m === "target" ? "Untung bersih (Rp)" : "Jumlah (Rp)";
   $("mVal").placeholder = m === "pct" ? "Contoh: 5" : "Contoh: 1000";
 }
+function ringkasTarif(p, tarifB) {
+  const lama = gabungTarif(p.plat, (p.data || {}).tarif), out = [];
+  for (const k in PF[p.plat].std) if (Math.abs((tarifB[k] || 0) - (lama[k] || 0)) > 1e-9) out.push((LABEL_TARIF[k] || k).replace(/ (TikTok|Shopee)/, "").replace(/ \((%|Rp)\)/, "") + " " + fmtPct(lama[k] || 0) + " → " + fmtPct(tarifB[k] || 0));
+  for (const k in PF[p.plat].on) if (!!tarifB.on[k] !== !!lama.on[k]) out.push((LABEL_TARIF[k] || k).replace(/ (TikTok|Shopee)/, "").replace(/ \((%|Rp)\)/, "") + (tarifB.on[k] ? " diaktifkan" : " dimatikan"));
+  return out.join(" · ");
+}
 function segarMassalPrev() {
-  const { mode, arah, val, bulat } = bacaMassal();
+  const hm = bacaMassal(), tm = bacaTarifMassal();
   const box = $("massPrev"); box.innerHTML = "";
-  const target = PAKETDB.filter(p => PKSEL.has(p.id));
-  target.forEach(p => {
-    const lama = Number((p.data || {}).harga) || 0, hb = val > 0 || mode === "rp" || mode === "pct" ? hargaBaruMassal(p, mode, arah, val, bulat) : lama;
-    const row = mk("div", "mr"), uL = hitungPaket(p, lama), uB = hb != null ? hitungPaket(p, hb) : null;
+  PAKETDB.filter(p => PKSEL.has(p.id)).forEach(p => {
+    const r = rencanaMassal(p, hm, tm), row = mk("div", "mr");
     row.append(mk("b", "", pkNama(p) + " · " + (PF[p.plat] ? PF[p.plat].nama : "")));
-    const l1 = mk("div", "", ""); l1.append(mk("span", "", "Harga jual "), document.createTextNode(rp(lama) + " → " + (hb == null ? "?" : rp(hb))));
-    const l2 = mk("div", "", ""); l2.append(mk("span", "", "Untung "), document.createTextNode((uL ? teksUntung(uL.untung) : "–") + " → "));
-    const up = mk("span", "up" + (uB && uB.untung < 0 ? " loss" : ""), uB ? teksUntung(uB.untung) : "–"); l2.append(up);
-    row.append(l1, l2); box.append(row);
+    const l1 = mk("div", "", ""); l1.append(mk("span", "", "Harga jual "), document.createTextNode(rp(r.lama) + " → " + (r.hb == null ? "?" : rp(r.hb))));
+    row.append(l1);
+    if (r.tarifB) { const lt = mk("div", "", ""); lt.append(mk("span", "", "Potongan "), document.createTextNode(ringkasTarif(p, r.tarifB) || "tidak berubah")); row.append(lt); }
+    const l2 = mk("div", "", ""); l2.append(mk("span", "", "Untung "), document.createTextNode((r.uL ? teksUntung(r.uL.untung) : "–") + " → "));
+    l2.append(mk("span", "up" + (r.uB && r.uB.untung < 0 ? " loss" : ""), r.uB ? teksUntung(r.uB.untung) : "–"));
+    if (r.uL && r.uB) { const sel = r.uB.untung - r.uL.untung; l2.append(mk("span", "", "  (" + (sel >= 0 ? "+ " : "- ") + rp(Math.abs(sel)) + ")")); }
+    row.append(l2); box.append(row);
   });
 }
 function bukaMassal() {
   if (!PKSEL.size) return;
-  $("massSub").textContent = PKSEL.size + " paket dipilih. Hasilnya terlihat di bawah sebelum disimpan.";
-  $("mVal").value = ""; $("massErr").textContent = ""; $("massApply").disabled = false; $("massApply").textContent = "Terapkan";
-  segarMassalForm(); segarMassalPrev(); $("massOv").classList.add("show");
-  setTimeout(() => $("mVal").focus(), 60);
+  $("massSub").textContent = PKSEL.size + " paket dipilih. Perubahan terlihat di bawah sebelum disimpan. Potongan hanya berlaku untuk platform yang punya jenis potongan itu.";
+  $("mVal").value = ""; $("mMode").value = "none"; $("tMode").value = "set"; $("massErr").textContent = ""; $("massApply").disabled = false; $("massApply").textContent = "Terapkan";
+  bangunTGrid(); segarMassalForm(); segarMassalPrev(); $("massOv").classList.add("show");
 }
 async function terapkanMassal() {
-  const { mode, arah, val, bulat } = bacaMassal();
-  if (!(val > 0)) { $("massErr").textContent = "Isi jumlahnya dulu."; return; }
+  const hm = bacaMassal(), tm = bacaTarifMassal();
+  const adaTarif = Object.values(tm.vals).some(v => v != null) || Object.values(tm.sw).some(v => v != null);
+  if (hm.mode === "none" && !adaTarif) { $("massErr").textContent = "Belum ada yang diubah. Isi harga atau potongan dulu."; return; }
+  if (hm.mode !== "none" && !(hm.val > 0)) { $("massErr").textContent = "Isi jumlah perubahan harga dulu."; return; }
   if (!CONN.url || !CONN.kunci) { $("massErr").textContent = "Belum terhubung ke Apps Script."; return; }
-  const target = PAKETDB.filter(p => PKSEL.has(p.id));
-  const hasil = target.map(p => ({ p, hb: hargaBaruMassal(p, mode, arah, val, bulat) }));
-  if (hasil.some(x => x.hb == null)) { $("massErr").textContent = "Ada paket yang harganya tidak bisa dihitung."; return; }
-  if (!confirm("Ubah harga jual " + hasil.length + " paket? Perubahan langsung disimpan ke database online.")) return;
+  const hasil = PAKETDB.filter(p => PKSEL.has(p.id)).map(p => ({ p, r: rencanaMassal(p, hm, tm) }));
+  if (hasil.some(x => x.r.hb == null)) { $("massErr").textContent = "Ada paket yang harganya tidak bisa dihitung."; return; }
+  if (!confirm("Simpan perubahan untuk " + hasil.length + " paket? Langsung disimpan ke database online.")) return;
   const snap = $("mSnap").checked, btn = $("massApply"); btn.disabled = true; let k = 0, ok = 0;
   try {
-    for (const { p, hb } of hasil) {
+    for (const { p, r } of hasil) {
       btn.textContent = "Menyimpan " + (++k) + "/" + hasil.length + "…";
-      const data = { ...p.data, harga: hb };
+      const data = { ...p.data, harga: r.hb };
+      if (r.tarifB) data.tarif = r.tarifB;
       if (snap) data.items = (p.data.items || []).map(x => { const it = findByName(x.n); return { ...x, s: it ? Math.round(bijiOf(it)) : x.s }; });
       const j = await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data, thumb: "" });
       p.data = data; p.ts = Number(j.ts) || Date.now(); ok++;
       simpanLS("pj-paketdb", PAKETDB);
     }
     $("massOv").classList.remove("show"); PKSEL.clear();
-    toast(ok + " paket sudah diperbarui harganya.", 3500);
+    toast(ok + " paket sudah diperbarui.", 3500);
   } catch (e) { $("massErr").textContent = "Berhenti di paket ke-" + k + " (" + ok + " berhasil): " + e.message; }
   finally { btn.disabled = false; btn.textContent = "Terapkan"; renderPaketDb(); }
 }
@@ -1802,8 +1906,10 @@ $("pkSelAll").addEventListener("change", () => {
   renderPaketDb();
 });
 $("pkMassBtn").addEventListener("click", bukaMassal);
-["mMode", "mArah", "mBulat"].forEach(id => $(id).addEventListener("change", () => { segarMassalForm(); segarMassalPrev(); }));
+["mMode", "mArah", "mBulat", "tMode"].forEach(id => $(id).addEventListener("change", () => { segarMassalForm(); segarMassalPrev(); }));
 $("mVal").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.,]/g, ""); segarMassalPrev(); });
+$("tGrid").addEventListener("input", (e) => { if (e.target.tagName === "INPUT") e.target.value = e.target.value.replace(/[^0-9.,\-]/g, ""); segarMassalPrev(); });
+$("tGrid").addEventListener("change", segarMassalPrev);
 $("massCancel").addEventListener("click", () => $("massOv").classList.remove("show"));
 $("massApply").addEventListener("click", terapkanMassal);
 $("massOv").addEventListener("click", (e) => { if (e.target === $("massOv")) $("massOv").classList.remove("show"); });
