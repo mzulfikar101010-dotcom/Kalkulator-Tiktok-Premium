@@ -574,11 +574,14 @@
       </div>
       <div class="status" id="pkStatus"></div>
       <div class="actions" id="pkBulk" hidden style="margin:0 0 12px"><button class="btn ghost" id="pkBulkBtn" type="button" style="flex:1"></button></div>
+      <div class="actions" id="pkImpor" hidden style="margin:0 0 12px"><button class="btn ghost" id="pkImporBtn" type="button" style="flex:1"></button></div>
       <div class="field" style="margin-bottom:10px"><input class="input" id="pkSearch" type="search" placeholder="Cari nama paket atau nama barang di dalamnya…" autocomplete="off"></div>
       <div class="pk-tools">
         <div class="bchips" id="pkFilter" role="group" aria-label="Filter platform"></div>
         <select class="input" id="pkSort" aria-label="Urutkan paket">
           <option value="baru">Urutkan: Terbaru diubah</option>
+          <option value="az">Nama A–Z</option>
+          <option value="za">Nama Z–A</option>
           <option value="mahal">Harga termahal</option>
           <option value="murah">Harga termurah</option>
           <option value="untungMax">Untung terbanyak</option>
@@ -634,6 +637,24 @@
     <div class="actions">
       <button class="btn ghost" id="fCancel" type="button">Batal</button>
       <button class="btn" id="fSave" type="button">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pilihan simpan paket: timpa atau paket baru -->
+<div class="overlay" id="saveOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <h2 id="saveTitle">Simpan ke database</h2>
+    <p class="sub" id="saveSub"></p>
+    <div class="field" id="saveNewBox" hidden>
+      <label class="lbl" for="saveNewNama">Nama paket baru</label>
+      <input class="input" id="saveNewNama" type="text" autocomplete="off">
+    </div>
+    <div class="err" id="saveErr" role="alert"></div>
+    <div class="actions" style="flex-direction:column">
+      <button class="btn" id="saveTimpa" type="button"></button>
+      <button class="btn ghost" id="saveBaru" type="button" style="width:100%">Simpan sebagai paket baru</button>
+      <button class="btn ghost" id="saveBatal" type="button" style="width:100%">Batal</button>
     </div>
   </div>
 </div>
@@ -801,7 +822,45 @@ let syncTs = 0;
 const bijiOf = (it) => (it.isi > 0 ? it.dus / it.isi : 0);
 const sortedItems = () => [...ITEMS].sort((a, b) => a.nama.localeCompare(b.nama, "id"));
 const findByName = (n) => { n = (n || "").trim().toLowerCase(); return ITEMS.find(i => i.nama.toLowerCase() === n); };
-const norm = (x) => ({ id: x.row, nama: String(x.nama), dus: Number(x.dus) || 0, isi: Number(x.isi) || 0, tinggi: Number(x.tinggi) || 0 });
+const norm = (x) => ({ id: x.row, uid: String(x.uid || ""), nama: String(x.nama), dus: Number(x.dus) || 0, isi: Number(x.isi) || 0, tinggi: Number(x.tinggi) || 0 });
+
+/* ---- Nama barang diganti (di spreadsheet atau di aplikasi): ikut berubah di paket, gambar, dan isi paket yang sedang dibuka ---- */
+function cariGantiNama(lama, baru) {
+  const out = [], low = (t) => String(t).toLowerCase();
+  const namaBaru = new Set(baru.map(i => low(i.nama))), namaLama = new Set(lama.map(i => low(i.nama)));
+  const byUid = new Map(baru.filter(i => i.uid).map(i => [i.uid, i]));
+  lama.forEach(o => {
+    if (!o.uid) return;
+    const n = byUid.get(o.uid);
+    if (!n || n.nama === o.nama) return;
+    const sama = low(n.nama) === low(o.nama);   // hanya huruf besar/kecil yang berubah
+    // Aman: nama lama harus sudah tidak ada di daftar baru, dan nama baru memang belum ada di daftar lama
+    if (!sama && (namaBaru.has(low(o.nama)) || namaLama.has(low(n.nama)))) return;
+    out.push({ lama: o.nama, baru: n.nama });
+  });
+  return out;
+}
+async function migrasiNama(daftar) {
+  if (!daftar.length) return;
+  const low = (t) => String(t).toLowerCase(), peta = new Map(daftar.map(g => [low(g.lama), g.baru]));
+  PAKET.forEach(r => { if (r.chosen && peta.has(low(r.nama))) r.nama = peta.get(low(r.nama)); });   // isi paket yang sedang dibuka
+  for (const g of daftar) { try { await pindahGambar(g.lama, g.baru); } catch (e) {} }               // gambar ikut pindah nama
+  let n = 0;
+  if (CONN.url && CONN.kunci) {
+    try {
+      const j = await panggilAman("paketList");   // data terbaru dari spreadsheet, bukan salinan di perangkat
+      for (const p of (j.pakets || [])) {
+        const d = p.data || {}, its = d.items || [];
+        if (!its.some(x => peta.has(low(x.n)))) continue;
+        const data = { ...d, items: its.map(x => peta.has(low(x.n)) ? { ...x, n: peta.get(low(x.n)) } : x) };
+        await panggilAman("paketSimpan", { id: p.id, nama: d.nama || p.nama, plat: p.plat, data, thumb: "" });
+        n++;
+      }
+    } catch (e) { toast("Nama barang berubah, tapi paket belum semuanya diperbarui: " + e.message, 6000); return; }
+  }
+  GBR.clear();
+  toast("Nama barang diperbarui: " + daftar.slice(0, 2).map(g => g.lama + " → " + g.baru).join(", ") + (daftar.length > 2 ? " (+" + (daftar.length - 2) + " lagi)" : "") + (n ? " · " + n + " paket ikut berubah" : ""), 6000);
+}
 function simpanItems() { simpanLS("pj-items", ITEMS); }
 
 async function panggil(conn, aksi, data) {
@@ -834,10 +893,13 @@ async function sinkron(diam) {
   syncState = "loading"; renderStatus();
   try {
     const j = await panggilAman("list");
+    const dulu = ITEMS;
     ITEMS = (j.items || []).map(norm); simpanItems();
     lastSync = Date.now(); simpanLS("pj-lastsync", lastSync);
     syncState = "ok";
-    sinkronGambar(); muatPaketDb(true);
+    const gantiNama = cariGantiNama(dulu, ITEMS), pg = sinkronGambar();
+    if (gantiNama.length) { try { await pg; await migrasiNama(gantiNama); } catch (e) {} }
+    muatPaketDb(true);
   } catch (e) {
     syncState = "err"; syncErr = e.message;
     if (!diam && e.kode !== "KUNCI") toast(e.message);
@@ -852,10 +914,7 @@ async function simpanBarang(data, id) {
   const j = await panggilAman(id != null ? "ubah" : "tambah", id != null ? { row: id, namaLama: lama.nama, ...data } : data);
   ITEMS = j.items.map(norm);
   lastSync = Date.now(); simpanLS("pj-lastsync", lastSync); syncState = "ok";
-  if (lama && lama.nama.toLowerCase() !== data.nama.toLowerCase()) {
-    PAKET.forEach(r => { if (r.chosen && r.nama.toLowerCase() === lama.nama.toLowerCase()) r.nama = data.nama; });
-    pindahGambar(lama.nama, data.nama).catch(() => {});
-  }
+  if (lama && lama.nama !== data.nama) migrasiNama([{ lama: lama.nama, baru: data.nama }]).catch(() => {}).then(() => { refreshPaket(); if (!$("pgPaket").hidden) muatPaketDb(true); });
   simpanItems(); renderStatus(); renderDb(); refreshPaket();
 }
 
@@ -1604,7 +1663,13 @@ function tombolSalin(ambil, pesan, label) {
   return b;
 }
 
-let pkPlat = "semua";          // filter platform: semua | shopee | tiktok
+/* ---- Etalase TikTok (sementara): paket dibuat dari data etalase, isinya dilengkapi sendiri. Semua bagian ini hilang otomatis kalau sudah lengkap. ---- */
+const ETALASE_TT = [{"e":"1737989036211078546","n":"PAKET SIP ISI 6 spesial jajan lebaran Manis Cemilan","h":108000,"b":2300},{"e":"1737989036957271442","n":"PAKET NICE ISI 7 spesial jajan lebaran Food Snack Makanan Manis","h":105000,"b":2300},{"e":"1737989115113538962","n":"PAKET GOOD ISI 6 SPESIAL JAJAN LEBARAN","h":96980,"b":3300},{"e":"1737989116338406802","n":"PAKET SIAP ISI 7 spesial jajan lebaran","h":107000,"b":2300},{"e":"1737989116338603410","n":"PAKET MANTUL ISI 6 SPESIAL JAJAN LEBARAN","h":107000,"b":1300},{"e":"1737989118301865362","n":"PAKET OKE ISI 7 SPESIAL JAJAN LEBARAN","h":123500,"b":2300},{"e":"1738065367664788882","n":"PAKET ASOY ISI 7 SPESIAL JAJAN LEBARAN","h":149738,"b":3300},{"e":"1738096388424107410","n":"PAKET REZA ISI 7 SPESIAL JAJAN LEBARAN","h":114980,"b":3300},{"e":"1738232335040677266","n":"PAKET PREMIUM ISI 6 SPESIAL JAJAN LEBARAN","h":191000,"b":5000},{"e":"1738241920616793490","n":"AF_PAKET A ISI 5 SPESIAL JAJAN LEBARAN","h":99870,"b":2300},{"e":"1738241920942179730","n":"AF_PAKET F ISI 5 SPESIAL JAJAN LEBARAN","h":126000,"b":2300},{"e":"1738241920959415698","n":"AF_PAKET E ISI 5 SPESIAL JAJAN LEBARAN","h":89000,"b":2300},{"e":"1738241920960333202","n":"AF_PAKET G ISI 6 SPESIAL JAJAN LEBARAN","h":198831,"b":5000},{"e":"1738270225876223378","n":"PAKET BEST ISI 6 BONUS KERANJANG SPESIAL JAJAN LEBARAN","h":78931,"b":1300},{"e":"1738270226328487314","n":"PAKET ENDUL ISI 7 SPESIAL JAJAN LEBARAN","h":106300,"b":2300},{"e":"1738337665516471698","n":"PAKET ENAQ ISI 6 SPESIAL JAJAN LEBARAN","h":66739,"b":1300},{"e":"1738353667866396050","n":"ROMANCE 700GR","h":45000,"b":1000},{"e":"1738386128756180370","n":"HOCKGUAN 1.350GR","h":45000,"b":2000},{"e":"1738393443603547538","n":"PAKET TAS ISI 6 spesial hampers lebaran","h":39984,"b":1300},{"e":"1738403332072965522","n":"PAKET ELITE ISI 8 SPESIAL JAJAN LEBARAN","h":154900,"b":3300},{"e":"1738502218148251026","n":"PAKET GREAT ISI 7 SPESIAL JAJAN LEBARAN","h":117000,"b":2300},{"e":"1738519839012586898","n":"AF_PAKET C ISI 6 SPESIAL JAJAN LEBARAN","h":165000,"b":5000},{"e":"1738519839012717970","n":"AF_PAKET D ISI 5 SPESIAL JAJAN LEBARAN","h":128000,"b":3300},{"e":"1738519848114095506","n":"AF_PAKET B ISI 6 SPESIAL JAJAN LEBARAN","h":135000,"b":3300},{"e":"1738519848683079058","n":"AF_PAKET H ISI 6 SPESIAL JAJAN LEBARAN","h":130000,"b":2300},{"e":"1738544411735721362","n":"Khongguan 1.600gr","h":203000,"b":2000},{"e":"1738544647340393874","n":"PAKET KHONG GUAN ISI 8 SPESIAL JAJAN LEBARAN","h":189900,"b":3300},{"e":"1738544840847885714","n":"PAKET LOVE ISI 6 SPESIAL JAJAN LEBARAN","h":65970,"b":1300},{"e":"1738552383226480018","n":"PAKET A ISI 6 SPESIAL JAJAN LEBARAN","h":135000,"b":3300},{"e":"1738564000210322834","n":"PAKET HIHU ISI 6 SPESIAL JAJAN LEBARAN","h":129000,"b":3300},{"e":"1738564025893094802","n":"PAKET C ISI 6 SPESIAL JAJAN LEBARAN KHONG GUAN","h":189500,"b":3300},{"e":"1738572694632891794","n":"PAKET YOI ISI 7 spesial jajan lebaran Manis Cemilan","h":117500,"b":2300},{"e":"1738632261382210962","n":"AF_PAKET Z ISI 6 SPESIAL JAJAN LEBARAN Food Snack Manis","h":160000,"b":2300},{"e":"1738697253641356690","n":"PAKET K ISI 10 SPESIAL JAJAN LEBARAN","h":128000,"b":2300},{"e":"1738717201122297234","n":"PAKET M ISI 6 SPESIAL JAJAN LEBARAN Food Manis","h":74000,"b":1300},{"e":"1738724918046393746","n":"SELECTION BUTTER COOKIES KALENG","h":137000,"b":1000},{"e":"1738740668141503890","n":"AF_PAKET ELITE ISI 8 SPESIAL JAJAN LEBARAN","h":158000,"b":3300},{"e":"1738740668930885010","n":"AF_PAKET K ISI 10 SPESIAL JAJAN LEBARAN","h":131000,"b":2300},{"e":"1738740674344551826","n":"AF_PAKET ENAQ ISI 6 SPESIAL JAJAN LEBARAN","h":68500,"b":1300},{"e":"1738740755000755602","n":"AF_PAKET LOVE ISI 6 SPESIAL JAJAN LEBARAN","h":66500,"b":1300},{"e":"1738798231648044434","n":"AF_PAKET I ISI 6 SPESIAL JAJAN LEBARAN","h":154000,"b":5000},{"e":"1738804151786636690","n":"AF_PAKET KHONG GUAN ROSE CREAM SPESIAL JAJAN LEBARAN","h":213000,"b":3300},{"e":"1738804152657610130","n":"AF_PAKET O ISI 6 SPESIAL JAJAN LEBARAN","h":115000,"b":2300},{"e":"1738804153805604242","n":"AF_PAKET ASIK ISI 4 SPESIAL JAJAN LEBARAN","h":124000,"b":2300},{"e":"1738804164667475346","n":"AF_PAKET SPESIAL HOCKGUAN ISI 6 JAJAN LEBARAN 2027 SET KADO PARCEL","h":132500,"b":3300},{"e":"1738818510313260434","n":"PAKET BLACK COOKIES ISI 8 SPESIAL JAJAN LEBARAN","h":89000,"b":2300},{"e":"1738818565547853202","n":"PAKET ROMMANCE ISI 10 SPESIAL JAJAN LEBARAN","h":136500,"b":2300},{"e":"1738818570158638482","n":"PAKET ASSORTED FAMILY ISI 10 SPESIAL JAJAN LEBARAN","h":124999,"b":2300}];   // e = ID produk TikTok, n = nama, h = harga jual, b = berat (g)
+const dariEtalase = (p) => !!(p.data && p.data.eid);
+const perluLengkap = (p) => dariEtalase(p) && !(((p.data.items || []).length) && p.data.susun);   // belum ada isi barang atau susunan gambar
+const kurangEtalase = (p) => { const d = p.data || {}, a = []; if (!(d.items || []).length) a.push("isi barang"); if (!d.susun) a.push("gambar"); return a; };
+
+let pkPlat = "semua";          // filter: semua | shopee | tiktok | lengkapi
 const PKSEL = new Set();        // id paket yang dicentang
 let pkTampil = [];              // paket yang sedang tampil (setelah filter + cari)
 
@@ -1627,8 +1692,10 @@ function segarSelBar() {
 }
 function renderPkFilter() {
   const box = $("pkFilter"); box.innerHTML = "";
-  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || p.plat === pl).length;
-  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"]].forEach(([k, l]) => {
+  const nLengkapi = PAKETDB.filter(perluLengkap).length;
+  if (pkPlat === "lengkapi" && !nLengkapi) pkPlat = "semua";
+  const hit = (pl) => pl === "lengkapi" ? nLengkapi : PAKETDB.filter(p => pl === "semua" || p.plat === pl).length;
+  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"], ...(nLengkapi ? [["lengkapi", "Perlu dilengkapi"]] : [])].forEach(([k, l]) => {
     const b = mk("button", "bchip" + (pkPlat === k ? " on" : ""), l + " (" + hit(k) + ")"); b.type = "button";
     b.addEventListener("click", () => { pkPlat = k; renderPaketDb(); });
     box.append(b);
@@ -1642,17 +1709,23 @@ function renderPaketDb() {
   const belum = PAKETDB.filter(p => !(p.data && p.data.tarif) && PF[p.plat]).length;
   $("pkBulk").hidden = !belum;
   if (belum && !$("pkBulkBtn").disabled) $("pkBulkBtn").textContent = "Catat tarif saat ini ke " + belum + " paket yang belum tercatat";
+  const nImpor = jumlahBelumImpor();
+  $("pkImpor").hidden = !(nImpor && CONN.url && CONN.kunci);
+  if (nImpor && !$("pkImporBtn").disabled) $("pkImporBtn").textContent = "Impor etalase TikTok: buat " + nImpor + " paket yang belum ada";
   [...PKSEL].forEach(id => { if (!PAKETDB.some(p => p.id === id)) PKSEL.delete(id); });
   renderPkFilter();
   const q = $("pkSearch").value.trim().toLowerCase(), kata = q.split(/\s+/).filter(Boolean);
   const list = $("pkList"); list.innerHTML = "";
   const U = new Map(); PAKETDB.forEach(p => U.set(p.id, hitungPaket(p)));
-  const untungDari = (p) => { const u = U.get(p.id); return u && (Number((p.data || {}).harga) || 0) > 0 ? u.untung : null; };
+  const untungDari = (p) => { const u = U.get(p.id); return u && (Number((p.data || {}).harga) || 0) > 0 && ((p.data || {}).items || []).length ? u.untung : null; };
   const urut = $("pkSort").value;
   const hargaDari = (p) => Number((p.data || {}).harga) || 0;
   const cmpNull = (fa, fb, desc) => (a, b) => { const x = fa(a), y = fb(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return desc ? y - x : x - y; };
+  const cmpNama = (a, b) => pkNama(a).localeCompare(pkNama(b), "id", { numeric: true, sensitivity: "base" });
   const sorter = {
     baru: (a, b) => (b.ts || 0) - (a.ts || 0),
+    az: cmpNama,
+    za: (a, b) => cmpNama(b, a),
     mahal: (a, b) => hargaDari(b) - hargaDari(a),
     murah: (a, b) => hargaDari(a) - hargaDari(b),
     untungMax: cmpNull(untungDari, untungDari, true),
@@ -1660,7 +1733,8 @@ function renderPaketDb() {
   }[urut] || ((a, b) => (b.ts || 0) - (a.ts || 0));
   // Pencarian: nama paket ATAU nama barang di dalam paket (mis. "Hockguan" menemukan semua paket yang berisi Hockguan)
   const arr = [...PAKETDB].filter(p => {
-    if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
+    if (pkPlat === "lengkapi") { if (!perluLengkap(p)) return false; }
+    else if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
     const its = (p.data && p.data.items) || [];
     const gudang = (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase();
     return !kata.length || kata.every(w => gudang.includes(w));
@@ -1669,7 +1743,7 @@ function renderPaketDb() {
   if (!arr.length) { list.append(mk("div", "empty", PAKETDB.length ? "Tidak ada paket yang cocok." : "Belum ada paket. Susun paket di kalkulator, lalu ketuk “Simpan ke database”.")); return; }
   arr.forEach(p => {
     const d = p.data || {}, its = d.items || [];
-    const c = mk("div", "card pk clickable" + (PKSEL.has(p.id) ? " dipilih" : ""));
+    const c = mk("div", "card pk" + (PKSEL.has(p.id) ? " dipilih" : ""));
     const chk = mk("label", "pk-chk"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = PKSEL.has(p.id); cb.setAttribute("aria-label", "Centang paket " + pkNama(p));
     chk.append(cb); chk.addEventListener("click", (e) => e.stopPropagation());
     cb.addEventListener("change", () => { if (cb.checked) PKSEL.add(p.id); else PKSEL.delete(p.id); c.classList.toggle("dipilih", cb.checked); segarSelBar(); });
@@ -1682,7 +1756,8 @@ function renderPaketDb() {
     subEl.append(tombolSalin(() => String(Math.round(d.harga || 0)), "Harga disalin (angka saja)", "Salin harga jual"));
     // Untung bersih per paket (memakai harga barang terbaru)
     const hu = U.get(p.id), uEl = mk("div", "pk-u");
-    if (!hu || !(Number(d.harga) > 0)) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (harga jual kosong)."; }
+    if (!its.length) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (isi barang belum diisi)."; }
+    else if (!hu || !(Number(d.harga) > 0)) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (harga jual kosong)."; }
     else {
       const mt = (Math.round(hu.margin * 10) / 10).toString().replace(".", ",");
       uEl.classList.toggle("loss", hu.untung < 0);
@@ -1698,6 +1773,7 @@ function renderPaketDb() {
       tarifEl.textContent = a.join(" · ");
     }
     main.append(top, subEl, uEl, tarifEl);
+    if (perluLengkap(p)) main.append(mk("div", "sub warn", "Dari etalase TikTok · belum diisi: " + kurangEtalase(p).join(" dan ")));
     // ikon kecil + nama untuk tiap barang di paket (yang cocok dengan pencarian ditandai kuning)
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];
     its.forEach(x => grp.set(x.n, (grp.get(x.n) || 0) + 1));
@@ -1750,7 +1826,7 @@ function renderPaketDb() {
       if (blob) pasang(thImg, blob, () => { thImg.hidden = false; thTx.hidden = true; }); else thTx.textContent = "Belum ada gambar";
     };
     if (obsPk) obsPk.observe(c); else c._muat();
-    c.addEventListener("click", () => bukaPaket(p));
+    bk.addEventListener("click", (e) => { e.stopPropagation(); bukaPaket(p); });   // paket hanya dibuka lewat tombol Buka
     dl.addEventListener("click", async (e) => {
       e.stopPropagation();
       dl.disabled = true; const t0 = dl.textContent; dl.textContent = "Membuat…";
@@ -1921,20 +1997,91 @@ function tampilPaketAktif(rec) {
 }
 
 const normNama = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
-async function simpanPaketDb() {
+
+function sudahAdaEtalase(x, daftar) { return daftar.some(p => (p.data && p.data.eid === x.e) || normNama(pkNama(p)) === normNama(x.n)); }
+function jumlahBelumImpor() { return ETALASE_TT.filter(x => !sudahAdaEtalase(x, PAKETDB)).length; }
+async function imporEtalase() {
+  if (!CONN.url || !CONN.kunci) { toast("Belum terhubung ke Apps Script", 3500); return; }
+  const btn = $("pkImporBtn"); btn.disabled = true; btn.textContent = "Memeriksa database…";
+  try {
+    // Ambil data terbaru dulu: nama yang sama akan menimpa paket lama di spreadsheet, jadi yang sudah ada harus dilewati.
+    const j = await panggilAman("paketList"); PAKETDB = Array.isArray(j.pakets) ? j.pakets : []; simpanLS("pj-paketdb", PAKETDB);
+    const target = ETALASE_TT.filter(x => !sudahAdaEtalase(x, PAKETDB)), lewat = ETALASE_TT.length - target.length;
+    if (!target.length) { toast("Semua paket etalase sudah ada di database.", 3500); return; }
+    if (!confirm("Buat " + target.length + " paket baru dari etalase TikTok (nama, berat, harga jual)?" + (lewat ? "\n\n" + lewat + " paket yang namanya sudah ada di database dilewati, tidak diubah." : "") + "\n\nIsi barang dan gambarnya kamu lengkapi sendiri nanti.")) return;
+    const tarif = salinCfg(WORK.tiktok), custom = (CUSTOM.tiktok || []).map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" }));
+    let k = 0;
+    try {
+      for (const x of target) {
+        btn.textContent = "Membuat " + (++k) + "/" + target.length + "…";
+        const data = { nama: x.n, harga: x.h, bll: AWAL_PRIBADI.bll, ops: AWAL_PRIBADI.ops, inv: AWAL_PRIBADI.inv, berat: x.b, tarif: salinCfg(tarif), custom, items: [], susun: null, eid: x.e };
+        const id = newPkId(), r = await panggilAman("paketSimpan", { id, nama: x.n, plat: "tiktok", data, thumb: "" });
+        PAKETDB.push({ id: r.id || id, nama: x.n, plat: "tiktok", ts: Number(r.ts) || Date.now(), th: 0, data });
+        simpanLS("pj-paketdb", PAKETDB);
+      }
+      toast(target.length + " paket etalase dibuat." + (lewat ? " " + lewat + " dilewati (sudah ada)." : "") + " Pakai filter “Perlu dilengkapi”.", 6000);
+    } catch (e) { toast("Berhenti di paket ke-" + k + ": " + e.message, 6000); }
+  } catch (e) { toast(e.message, 5000); }
+  finally { btn.disabled = false; renderPaketDb(); }
+}
+$("pkImporBtn").addEventListener("click", imporEtalase);
+
+/* ---- Simpan ke database: tanya timpa paket lama atau simpan sebagai paket baru ---- */
+let SAVE = null;
+function tutupSimpan() { $("saveOv").classList.remove("show"); SAVE = null; }
+function namaPaketBaru(n) {
+  const pakai = (x) => PAKETDB.some(p => normNama(pkNama(p)) === normNama(x));
+  if (!pakai(n)) return n;
+  const dasar = n.replace(/\s*\(\d+\)\s*$/, "");
+  for (let k = 2; k < 100; k++) { const c = dasar + " (" + k + ")"; if (!pakai(c)) return c; }
+  return dasar + " (salinan)";
+}
+function bukaDialogSimpan(nama, target, cur) {
+  SAVE = { nama, target, step: 1 };
+  const ganti = normNama(pkNama(target)) !== normNama(nama);
+  $("saveSub").textContent = "Paket “" + pkNama(target) + "” sudah ada di database." + (ganti ? " Kalau ditimpa, namanya jadi “" + nama + "”." : "") + " Mau ditimpa, atau disimpan sebagai paket baru?";
+  $("saveTimpa").textContent = "Timpa paket lama";
+  $("saveBaru").textContent = "Simpan sebagai paket baru";
+  $("saveNewBox").hidden = true; $("saveErr").textContent = ""; $("saveTimpa").disabled = $("saveBaru").disabled = false;
+  $("saveOv").classList.add("show");
+}
+$("saveTimpa").addEventListener("click", () => { if (!SAVE) return; const { nama, target } = SAVE; tutupSimpan(); jalankanSimpan(nama, target.id, target); });
+$("saveBaru").addEventListener("click", () => {
+  if (!SAVE) return;
+  if (SAVE.step === 1) {   // langkah 1: tampilkan kolom nama paket baru
+    SAVE.step = 2; $("saveNewNama").value = namaPaketBaru(SAVE.nama); $("saveNewBox").hidden = false;
+    $("saveBaru").textContent = "Simpan paket baru"; $("saveErr").textContent = "";
+    setTimeout(() => { $("saveNewNama").focus(); $("saveNewNama").select(); }, 30);
+    return;
+  }
+  const nm = $("saveNewNama").value.trim().replace(/\s+/g, " ");
+  if (!nm) { $("saveErr").textContent = "Nama paket baru belum diisi."; return; }
+  if (PAKETDB.some(p => normNama(pkNama(p)) === normNama(nm))) { $("saveErr").textContent = "Nama itu sudah dipakai paket lain. Pakai nama yang berbeda, atau pilih “Timpa paket lama”."; return; }
+  tutupSimpan(); $("nama").value = nm; render(); jalankanSimpan(nm, newPkId(), null);
+});
+$("saveNewNama").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("saveBaru").click(); } });
+$("saveBatal").addEventListener("click", tutupSimpan);
+$("saveOv").addEventListener("click", (e) => { if (e.target === $("saveOv")) tutupSimpan(); });
+
+function simpanPaketDb() {
   const nama = $("nama").value.trim().replace(/\s+/g, " "), dipilih = PAKET.filter(r => r.chosen);
   if (!nama) { toast("Isi nama produk dulu"); $("nama").focus(); return; }
   if (!dipilih.length) { toast("Pilih barang di Isi Paket dulu"); return; }
   if (!CONN.url || !CONN.kunci) { toast("Belum terhubung ke Apps Script"); return; }
-  // Aturan: nama yang sama menimpa paket sebelumnya (tanpa membuat paket baru)
-  const ada = PAKETDB.find(p => normNama(pkNama(p)) === normNama(nama));
-  const id = ada ? ada.id : newPkId();
+  const cur = CURPAKET ? PAKETDB.find(p => p.id === CURPAKET) : null;
+  const sama = PAKETDB.find(p => normNama(pkNama(p)) === normNama(nama));
+  if (!cur && !sama) { jalankanSimpan(nama, newPkId(), null); return; }   // belum ada yang bisa ditimpa: langsung simpan baru
+  bukaDialogSimpan(nama, sama || cur, cur);
+}
+async function jalankanSimpan(nama, id, ada) {
+  const dipilih = PAKET.filter(r => r.chosen);
   const btn = $("dbSimpan"), teks = btn.textContent; btn.disabled = true; btn.textContent = "Menyimpan…";
   try {
     const r = await pastikanSusunan();
     const r1 = (v) => Math.round(v * 10) / 10;
     const susun = r.st ? { items: r.st.items.map(o => ({ i: o.idx, x: r1(o.x), y: r1(o.y), w: r1(o.w), h: r1(o.h), z: o.z })), latar: LATAR_ID, lantai: LANTAI, margin: MARGIN, wm: WM.map(w => ({ on: w.on, text: w.text, color: w.color, size: w.size, x: w.x, y: w.y, lock: w.lock })) } : null;
     const data = { nama, harga: num("harga"), bll: num("bll"), ops: num("ops"), inv: num("inv"), berat: BERAT, tarif: tarifSnapshot(), custom: customList().map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" })), items: dipilih.map(x => ({ n: x.nama, s: Math.round(rowBiji(x)) })), susun };
+    if (ada && ada.data && ada.data.eid) data.eid = ada.data.eid;   // tetap tercatat berasal dari etalase TikTok
     let tb = null; if (r.st) { try { tb = await thumbPaketB64(r.st); } catch (e) {} }
     const j = await panggilAman("paketSimpan", { id, nama, plat: PLAT, data, thumb: tb ? tb.b64 : "" });
     const idPakai = j.id || id;
@@ -1988,9 +2135,9 @@ async function bukaPaket(pk) {
   CURPAKET = pk.id; tampilPaketAktif(pk);
   if (location.hash) location.hash = ""; else tampil();
   renderPaket();
-  try { await pulihkanSusunan(sv); } catch (e) { toast("Susunan gambar gagal dipulihkan", 3500); }
+  if (PAKET.some(r => r.chosen)) { try { await pulihkanSusunan(sv); } catch (e) { toast("Susunan gambar gagal dipulihkan", 3500); } }
   window.scrollTo({ top: 0 });
-  toast("Paket dibuka");
+  toast(perluLengkap(pk) ? "Paket dari etalase dibuka. Isi barangnya, lalu Simpan ke database." : "Paket dibuka", perluLengkap(pk) ? 4500 : 2800);
 }
 
 // Paket lama belum punya data tarif: catat tarif yang sedang dipakai ke semuanya sekaligus (bisa dikoreksi per paket nanti)
@@ -2969,7 +3116,7 @@ function tutupSetting() { $("overlay").classList.remove("show"); }
 $("openSet").addEventListener("click", bukaSetting);
 $("setCancel").addEventListener("click", tutupSetting);
 $("overlay").addEventListener("click", (e) => { if (e.target === $("overlay")) tutupSetting(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { tutupSetting(); tutupForm(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { tutupSetting(); tutupForm(); tutupSimpan(); } });
 
 /* =============== KUNCI APLIKASI =============== */
 function tampilKunci(pesan) {
