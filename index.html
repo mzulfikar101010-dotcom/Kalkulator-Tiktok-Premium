@@ -1719,7 +1719,7 @@ function tombolSalin(ambil, pesan, label) {
 function tutupInfoPaket() { document.querySelectorAll(".pk-info.show").forEach(el => { el.classList.remove("show"); const b = el.previousElementSibling; if (b) b.setAttribute("aria-expanded", "false"); }); }
 document.addEventListener("click", tutupInfoPaket);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutupInfoPaket(); });
-let PK_ISI = bacaLS("pj-pk-isi", true) !== false;   // tampilkan daftar isi di kartu paket
+let PK_ISI = bacaLS("pj-pk-isi", false) === true;   // tampilkan daftar isi di kartu paket
 let pkPlat = "semua";          // filter platform: semua | shopee | tiktok
 const PKSEL = new Set();        // id paket yang dicentang
 let pkTampil = [];              // paket yang sedang tampil (setelah filter + cari)
