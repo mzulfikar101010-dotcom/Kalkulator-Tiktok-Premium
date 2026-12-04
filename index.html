@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kalkulator Paket Jajan</title>
-<meta name="theme-color" content="#121216">
+<title>Paket Jajan · Kalkulator</title>
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -408,29 +408,33 @@
   .latar input[type=range] { width: 100%; accent-color: var(--ink); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<link rel="stylesheet" href="tema.css">
 </head>
-<body class="locked">
+<body class="locked calc">
 
-<header>
-  <div class="hbtns">
-    <button class="plat" id="openPlat" type="button"></button>
+<header class="appbar">
+  <div class="appbar-in">
+    <a class="brand" href="index.html"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><span>Paket Jajan</span></a>
+    <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html" class="on" aria-current="page">Kalkulator</a><a href="resi.html">Print Resi</a></nav>
     <div class="grp">
-    <button class="hbtn" id="openPaketDb" type="button" aria-label="Database paket">
+    <button class="ibtn" id="openPaketDb" title="Database paket" type="button" aria-label="Database paket">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
     </button>
-    <button class="hbtn" id="openDb" type="button" aria-label="Database barang">
+    <button class="ibtn" id="openDb" title="Database barang" type="button" aria-label="Database barang">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/><path d="M4 11.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
     </button>
-    <button class="hbtn" id="openLock" type="button" aria-label="Kunci aplikasi">
+    <button class="ibtn" id="openLock" title="Kunci aplikasi" type="button" aria-label="Kunci aplikasi">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
     </button>
-    <button class="hbtn" id="openSet" type="button" aria-label="Pengaturan">
+    <button class="ibtn" id="openSet" title="Pengaturan potongan" type="button" aria-label="Pengaturan">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01A1.7 1.7 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1z"/></svg>
     </button>
     </div>
   </div>
-  <h1>Kalkulator Paket Jajan</h1>
-  <p id="subHead"></p>
+  <div class="subbar"><div class="subbar-in">
+    <div class="seg" role="group" aria-label="Platform"><button type="button" data-p="tiktok" id="platTik"><i></i>TikTok</button><button type="button" data-p="shopee" id="platShp"><i></i>Shopee</button></div>
+    <span class="subtxt" id="subHead"></span>
+  </div></div>
 </header>
 
 <main>
@@ -1639,7 +1643,7 @@ function renderPaketStatus() {
   if (!CONN.url || !CONN.kunci) s.textContent = "Belum terhubung ke Apps Script.";
   else if (pkState === "loading") s.textContent = "Memuat database paket…";
   else if (pkState === "err") s.textContent = pkErr;
-  else s.textContent = PAKETDB.length + " paket · tersimpan online di spreadsheet";
+  else { const n = PAKETDB.filter(p => paketKurang(p).length).length; s.textContent = PAKETDB.length + " paket · tersimpan online di spreadsheet" + (n ? " · " + n + " belum lengkap" : ""); }
 }
 async function muatPaketDb(diam) {
   if (!CONN.url || !CONN.kunci) return;
@@ -1707,14 +1711,21 @@ function segarSelBar() {
 }
 function renderPkFilter() {
   const box = $("pkFilter"); box.innerHTML = "";
-  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || p.plat === pl).length;
-  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"]].forEach(([k, l]) => {
+  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || (pl === "belum" ? paketKurang(p).length > 0 : p.plat === pl)).length;
+  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"], ["belum", "Belum lengkap"]].forEach(([k, l]) => {
     const b = mk("button", "bchip" + (pkPlat === k ? " on" : ""), l + " (" + hit(k) + ")"); b.type = "button";
     b.addEventListener("click", () => { pkPlat = k; renderPaketDb(); });
     box.append(b);
   });
 }
 
+// Paket yang dibuat dari Print Resi hanya berisi barang; harga jual diisi belakangan di sini.
+function paketKurang(p) {
+  const d = p.data || {}, k = [];
+  if (!((d.items || []).length)) k.push("isi barang kosong");
+  if (!(Number(d.harga) > 0)) k.push("harga jual belum diisi");
+  return k;
+}
 function renderPaketDb() {
   if ($("pgPaket").hidden) return;
   renderPaketStatus();
@@ -1743,7 +1754,8 @@ function renderPaketDb() {
   }[urut] || ((a, b) => (b.ts || 0) - (a.ts || 0));
   // Pencarian: nama paket ATAU nama barang di dalam paket (mis. "Hockguan" menemukan semua paket yang berisi Hockguan)
   const arr = [...PAKETDB].filter(p => {
-    if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
+    if (pkPlat === "belum") { if (!paketKurang(p).length) return false; }
+    else if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
     const its = (p.data && p.data.items) || [];
     const gudang = (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase();
     return !kata.length || kata.every(w => gudang.includes(w));
@@ -1790,7 +1802,9 @@ function renderPaketDb() {
       pn.addEventListener("click", (e) => e.stopPropagation());
       tarifEl.append(ib, pn);
     }
-    main.append(top, subEl, uEl, tarifEl);
+    const kurang = paketKurang(p);
+    if (kurang.length) { const bd = mk("div", "badge-draft", "Belum lengkap · " + kurang.join(", ")); main.append(top, subEl, bd, uEl, tarifEl); }
+    else main.append(top, subEl, uEl, tarifEl);
     // ikon kecil + nama untuk tiap barang di paket (yang cocok dengan pencarian ditandai kuning)
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];
     its.forEach(x => grp.set(x.n, (grp.get(x.n) || 0) + 1));
@@ -3088,20 +3102,19 @@ const LOGO = {
 function applyPlatform() {
   document.body.dataset.platform = PLAT;
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute("content", PLAT === "shopee" ? "#ee4d2d" : "#121216");
-  const lain = PLAT === "tiktok" ? "shopee" : "tiktok";
-  $("openPlat").innerHTML = LOGO[lain] + "<span>" + PF[lain].nama + "</span>";
-  $("openPlat").setAttribute("aria-label", "Pindah ke kalkulator " + PF[lain].nama);
+  if (tc) tc.setAttribute("content", "#ffffff");
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === PLAT)));
   $("subHead").textContent = `Hitung modal dari isi paket dan untung bersih jualan di ${PF[PLAT].sub}.`;
   document.querySelectorAll("[data-only]").forEach(el => { el.hidden = el.dataset.only !== PLAT; });
   renderCustom(); render();
 }
-$("openPlat").addEventListener("click", () => {
-  PLAT = PLAT === "tiktok" ? "shopee" : "tiktok";
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  if (PLAT === b.dataset.p) return;
+  PLAT = b.dataset.p;
   simpanLS("pj-platform", PLAT);
   tutupSetting(); applyPlatform();
   window.scrollTo({ top: 0, behavior: "smooth" });
-});
+}));
 
 /* =============== PENGATURAN =============== */
 function bukaSetting() {

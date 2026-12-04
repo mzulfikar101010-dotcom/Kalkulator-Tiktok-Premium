@@ -1,0 +1,107 @@
+/* Tema bersama Kalkulator + Print Resi: bersih, terang, mengikuti gaya aplikasi Google.
+   Warna platform: TikTok = hitam, Shopee = oranye. Halaman Print Resi memakai biru netral. */
+:root{
+  --bg:#f6f7f9; --surface:#fff; --line:#dadce0; --line-2:#eceff1; --ink:#202124; --mute:#5f6368;
+  --tt:#111; --sp:#ee4d2d; --blue:#1a73e8; --blue-bg:#e8f0fe;
+  --ok:#188038; --ok-bg:#e6f4ea; --warn:#b06000; --warn-bg:#fef7e0; --err:#d93025; --err-bg:#fce8e6;
+  --acc:var(--blue); --acc-ink:#fff; --acc-soft:var(--blue-bg);
+  --r:12px; --font:Roboto,"Google Sans",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --sh:0 1px 2px rgba(60,64,67,.12),0 1px 3px 1px rgba(60,64,67,.08);
+}
+body[data-platform="tiktok"]{--acc:var(--tt);--acc-soft:#ececec}
+body[data-platform="shopee"]{--acc:var(--sp);--acc-soft:#fdebe6}
+*{-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}
+body{font-family:var(--font);color:var(--ink)}
+
+/* ===== App bar ===== */
+header.appbar{position:sticky;top:0;z-index:12;max-width:none;margin:0;padding:env(safe-area-inset-top,0px) 0 0;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line)}
+.appbar-in{max-width:1040px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink);font-weight:700;font-size:17px;letter-spacing:-.01em;flex:none}
+.brand .logo{width:30px;height:30px;border-radius:9px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center}
+.brand .logo svg{width:18px;height:18px}
+.tabs-nav{display:flex;gap:2px;margin-left:10px}
+.tabs-nav a{padding:8px 14px;border-radius:999px;text-decoration:none;color:var(--mute);font-weight:600;font-size:14px}
+.tabs-nav a:hover{background:var(--line-2)}
+.tabs-nav a.on{background:var(--acc-soft);color:var(--acc)}
+.appbar .grp{margin-left:auto;display:flex;gap:2px;align-items:center}
+.ibtn,.hbtn{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:var(--mute);display:grid;place-items:center;cursor:pointer;position:relative}
+.ibtn:hover,.hbtn:hover{background:var(--line-2)}
+.ibtn.on,.hbtn.on{background:var(--acc-soft);color:var(--acc);border:0}
+.ibtn svg,.hbtn svg{width:21px;height:21px}
+.ibtn .dot{position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--err);border:2px solid #fff}
+.subbar{border-top:1px solid var(--line-2);background:var(--surface)}
+.subbar-in{max-width:1040px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--line-2);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;border-radius:999px;padding:7px 16px;font:600 13.5px var(--font);color:var(--mute);cursor:pointer;display:flex;align-items:center;gap:7px}
+.seg button i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.seg button[data-p="tiktok"] i{background:var(--tt)}
+.seg button[data-p="shopee"] i{background:var(--sp)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:var(--sh)}
+.subtxt{color:var(--mute);font-size:13px;flex:1;min-width:180px}
+@media(max-width:640px){.appbar-in{flex-wrap:wrap}.tabs-nav{order:3;width:100%;margin:0;border-top:1px solid var(--line-2);padding-top:6px}.tabs-nav a{flex:1;text-align:center}}
+
+/* ===== Umum ===== */
+.btn2,button.b{font:600 14px var(--font);border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 18px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;justify-content:center}
+.btn2:hover,button.b:hover{background:var(--line-2)}
+.btn2.p,button.b.p{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);padding:11px 22px;font-size:15px}
+.btn2.p:hover,button.b.p:hover{filter:brightness(1.12);background:var(--acc)}
+.btn2.t,button.b.t{border-color:transparent;background:transparent;color:var(--acc);padding:8px 12px}
+.btn2.t:hover,button.b.t:hover{background:var(--acc-soft)}
+.btn2:disabled,button.b:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.btn2:focus-visible,button.b:focus-visible,.ibtn:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 35%,transparent);outline-offset:2px}
+.chip2{display:inline-flex;align-items:center;gap:5px;font:600 12px var(--font);padding:3px 10px;border-radius:999px;background:var(--line-2);color:var(--mute);white-space:nowrap}
+.chip2.tt{background:#111;color:#fff}.chip2.sp{background:var(--sp);color:#fff}
+.chip2.ok{background:var(--ok-bg);color:var(--ok)}.chip2.warn{background:var(--warn-bg);color:var(--warn)}.chip2.err{background:var(--err-bg);color:var(--err)}
+.alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--r);background:var(--warn-bg);color:#5f3b00;font-size:14px;line-height:1.45}
+.alert.err{background:var(--err-bg);color:#8c1d18}.alert.ok{background:var(--ok-bg);color:#0d5a26}
+.alert b{display:block}
+.alert svg{width:20px;height:20px;flex:none;margin-top:1px}
+
+/* ===== Kalkulator: timpa gaya lama ===== */
+body.calc{background:var(--bg)}
+body.calc main{background:transparent;border-radius:0;min-height:60vh;padding:18px 14px 56px}
+body.calc .wrap{max-width:620px}
+body.calc .input{border-radius:10px;border:1px solid var(--line);background:#fff;font-size:16px;padding-top:12px;padding-bottom:12px}
+body.calc .input:focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+body.calc .input[readonly]{background:var(--line-2)}
+body.calc label.lbl{color:var(--mute);font-weight:600}
+body.calc .group-title,body.calc .paket-title,body.calc .sec{font-family:var(--font);font-size:13px;font-weight:700;color:var(--mute);letter-spacing:.02em;text-transform:none;border-bottom:1px solid var(--line-2)}
+body.calc .paket-title{border:0}
+body.calc button.btn{background:var(--acc);color:var(--acc-ink);box-shadow:none;border-radius:999px;font-weight:600;font-size:15px;padding:13px 18px}
+body.calc button.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+body.calc .mini{border-radius:999px;background:var(--line-2);font-weight:600}
+body.calc .mini:active{background:var(--line)}
+body.calc .card,body.calc .crow,body.calc .toggle{border:1px solid var(--line);border-radius:var(--r);box-shadow:none}
+body.calc .toggle.on{border-color:var(--acc)}
+body.calc .toggle input,body.calc .wmon input,body.calc .wm-size,body.calc .latar input[type=range]{accent-color:var(--acc)}
+body.calc .live{background:#fff;border:1px solid var(--line)}
+body.calc .receipt{background:#fff;border:1px solid var(--line);box-shadow:none;border-radius:var(--r)}
+body.calc .r.band{background:var(--line-2)}
+body.calc .chip,body.calc .card .pb,body.calc .pk-it{background:var(--line-2)}
+body.calc .bchip{background:#fff;border:1px solid var(--line);border-radius:999px;font-weight:600}
+body.calc .bchip.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+body.calc .opt.act,body.calc .opt:hover{background:var(--line-2)}
+body.calc .drop{border:1px solid var(--line);box-shadow:0 8px 24px rgba(60,64,67,.22)}
+body.calc .sheet{background:#fff;border-radius:20px 20px 0 0}
+@media(min-width:720px){body.calc .overlay{align-items:center}body.calc .sheet{border-radius:20px;max-height:88vh}}
+body.calc .overlay{background:rgba(32,33,36,.5)}
+body.calc .lt.on,body.calc .ref.on{border-color:var(--acc)}
+body.calc .ref.on{background:#1c1c24}
+body.calc .back{color:var(--acc);font-weight:600}
+body.calc .toast{background:#323232;border-radius:8px}
+body.calc .pk-dl{background:var(--acc);border-radius:999px}
+body.calc .pk-selbar{background:#fff;border:1px solid var(--line)}
+body.calc .pk-selbar .mini{background:var(--acc);color:var(--acc-ink)}
+body.calc .swrow input:checked ~ .swt{background:var(--acc)}
+body.calc .lock{background:var(--bg)}
+body.calc .lock-card{color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:16px;padding:32px 26px;box-shadow:var(--sh)}
+body.calc .lock-card svg{color:var(--acc);filter:none}
+body.calc .lock-card h2{text-shadow:none;font-size:22px}
+body.calc .lock-card p{color:var(--mute)}
+body.calc .lock-card .input{background:#fff;border-color:var(--line);color:var(--ink)}
+body.calc .lock-card .input:focus{border-color:var(--acc)}
+body.calc .lock-card .lerr{color:var(--err)}
+body.calc .install{background:var(--blue-bg)}
+.badge-draft{display:inline-flex;align-items:center;gap:5px;font:600 12px var(--font);background:var(--warn-bg);color:var(--warn);padding:3px 10px;border-radius:999px;margin-top:6px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
