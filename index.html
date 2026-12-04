@@ -2033,20 +2033,39 @@ async function terapkanMassal() {
   const hasil = PAKETDB.filter(p => PKSEL.has(p.id)).map(p => ({ p, r: rencanaMassal(p, hm, tm) }));
   if (hasil.some(x => x.r.hb == null)) { $("massErr").textContent = "Ada paket yang harganya tidak bisa dihitung."; return; }
   if (!confirm("Simpan perubahan untuk " + hasil.length + " paket? Langsung disimpan ke database online.")) return;
-  const snap = $("mSnap").checked, btn = $("massApply"); btn.disabled = true; let k = 0, ok = 0;
+  const snap = $("mSnap").checked, btn = $("massApply"); btn.disabled = true; let ok = 0;
+  const siap = hasil.map(({ p, r }) => {
+    const data = { ...p.data, harga: r.hb };
+    if (r.tarifB) data.tarif = r.tarifB;
+    if (snap) data.items = (p.data.items || []).map(x => { const it = findByName(x.n); return { ...x, s: it ? Math.round(bijiOf(it)) : x.s }; });
+    return { p, data };
+  });
+  const terap = (p, data, ts) => { p.data = data; p.ts = Number(ts) || Date.now(); ok++; };
   try {
-    for (const { p, r } of hasil) {
-      btn.textContent = "Menyimpan " + (++k) + "/" + hasil.length + "…";
-      const data = { ...p.data, harga: r.hb };
-      if (r.tarifB) data.tarif = r.tarifB;
-      if (snap) data.items = (p.data.items || []).map(x => { const it = findByName(x.n); return { ...x, s: it ? Math.round(bijiOf(it)) : x.s }; });
-      const j = await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data, thumb: "" });
-      p.data = data; p.ts = Number(j.ts) || Date.now(); ok++;
-      simpanLS("pj-paketdb", PAKETDB);
+    let batchBisa = true;
+    // Cara cepat: banyak paket sekaligus dalam satu panggilan (perlu Kode.gs terbaru). Kalau belum diperbarui, jatuh ke cara lama satu per satu.
+    for (let i = 0; i < siap.length && batchBisa; i += 20) {
+      const chunk = siap.slice(i, i + 20);
+      btn.textContent = "Menyimpan " + (i + 1) + "–" + (i + chunk.length) + " dari " + siap.length + "…";
+      try {
+        const j = await panggilAman("paketSimpanBanyak", { id: "banyak", daftar: chunk.map(({ p, data }) => ({ id: p.id, nama: pkNama(p), plat: p.plat, data })) });
+        chunk.forEach(({ p, data }) => terap(p, data, j.ts));
+        simpanLS("pj-paketdb", PAKETDB);
+      } catch (e) {
+        if (/tidak dikenal/i.test(e.message)) batchBisa = false; else throw e;
+      }
+    }
+    if (!batchBisa) {
+      let k = ok;
+      for (const { p, data } of siap.slice(ok)) {
+        btn.textContent = "Menyimpan " + (++k) + "/" + siap.length + "…";
+        const j = await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data, thumb: "" });
+        terap(p, data, j.ts); simpanLS("pj-paketdb", PAKETDB);
+      }
     }
     $("massOv").classList.remove("show"); PKSEL.clear();
     toast(ok + " paket sudah diperbarui.", 3500);
-  } catch (e) { $("massErr").textContent = "Berhenti di paket ke-" + k + " (" + ok + " berhasil): " + e.message; }
+  } catch (e) { $("massErr").textContent = "Berhenti setelah " + ok + " paket berhasil: " + e.message; }
   finally { btn.disabled = false; btn.textContent = "Terapkan"; renderPaketDb(); }
 }
 $("pkSort").addEventListener("change", renderPaketDb);
