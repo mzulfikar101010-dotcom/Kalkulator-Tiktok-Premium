@@ -374,7 +374,10 @@
   .tools .ib svg { width: 20px; height: 20px; }
   .tools .ib:active { background: var(--line); }
   .card .sub.tarif { margin-top: 3px; font-size: 12.5px; }
-  .pk-infowrap { position: relative; display: inline-block; margin-top: 6px; }
+  .pk-infowrap { position: relative; display: inline-block; }
+  .pk-btnrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .pk-isibtn::after { content: " ▾"; } .pk-isibtn[aria-expanded="true"]::after { content: " ▴"; }
+  .pk-tools .mini { align-self: flex-start; }
   .pk-infobtn { border: 0; border-radius: 8px; background: var(--paper-2); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 5px 12px; cursor: pointer; }
   .pk-info { display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 240px; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.16); }
   .pk-info.show { display: block; }
@@ -596,6 +599,7 @@
           <option value="untungMax">Untung terbanyak</option>
           <option value="untungMin">Untung paling sedikit</option>
         </select>
+        <button class="mini" id="pkIsiAll" type="button"></button>
       </div>
       <div class="pk-selbar" id="pkSelBar">
         <label><input type="checkbox" id="pkSelAll"><span>Centang semua yang tampil</span></label>
@@ -651,6 +655,24 @@
 </div>
 
 <!-- Pilihan simpan paket: timpa atau paket baru -->
+<div class="overlay" id="dupOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dupTitle">
+    <h2 id="dupTitle">Duplikat paket</h2>
+    <p class="sub" id="dupSub"></p>
+    <label class="lbl">Duplikat ke</label>
+    <div class="seg" id="dupSeg" role="group" aria-label="Platform tujuan"><button type="button" data-p="tiktok" aria-pressed="false"><i></i>TikTok</button><button type="button" data-p="shopee" aria-pressed="false"><i></i>Shopee</button></div>
+    <div class="field" style="margin-top:14px">
+      <label class="lbl" for="dupNama">Nama paket baru</label>
+      <input class="input" id="dupNama" type="text" autocomplete="off">
+    </div>
+    <p class="sub" id="dupInfo" style="margin-top:8px"></p>
+    <div class="err" id="dupErr" role="alert"></div>
+    <div class="actions" style="flex-direction:column">
+      <button class="btn" id="dupOk" type="button">Duplikat paket</button>
+      <button class="btn ghost" id="dupBatal" type="button" style="width:100%">Batal</button>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="saveOv">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
     <h2 id="saveTitle">Simpan ke database</h2>
@@ -943,9 +965,18 @@ let SUSUN = null;
 const rowBiji = (r) => { if (!r.chosen) return 0; const it = findByName(r.nama); return it ? bijiOf(it) : r.snap; };
 let modalAuto = false;
 
+/* Pencarian: dulu memakai potongan teks di mana saja ("b" cocok dengan hampir semua nama, "paket" cocok dengan semua paket).
+   Sekarang kata pendek (1-2 huruf, mis. "B" atau "O") harus berdiri sendiri sebagai satu kata utuh,
+   kata 3 huruf harus berawalan, dan kata 4 huruf ke atas boleh cocok di bagian mana saja. */
+function tokKata(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean); }
+function cocokKata(kata, teks) {
+  if (!kata.length) return true;
+  const tk = tokKata(teks), flat = tk.join(" ");
+  return kata.every(w => w.length <= 2 ? tk.includes(w) : w.length === 3 ? tk.some(t => t.startsWith(w)) : flat.includes(w));
+}
 function cocok(q) {
-  const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return sortedItems().filter(it => ws.every(w => it.nama.toLowerCase().includes(w)));
+  const ws = tokKata(q);
+  return sortedItems().filter(it => cocokKata(ws, it.nama));
 }
 
 function pilih(i, it) {
@@ -1551,7 +1582,7 @@ function renderDb() {
   if (obsThumb) obsThumb.disconnect();
   const q = $("dbSearch").value.trim().toLowerCase();
   const list = $("dbList"); list.innerHTML = "";
-  const items = sortedItems().filter(it => !q || q.split(/\s+/).every(w => it.nama.toLowerCase().includes(w)));
+  const kt = tokKata(q), items = sortedItems().filter(it => cocokKata(kt, it.nama));
   if (!items.length) {
     list.append(mk("div", "empty", ITEMS.length ? "Tidak ada barang yang cocok." : "Belum ada barang. Ketuk “+ Tambah barang” untuk mulai."));
     return;
@@ -1688,6 +1719,7 @@ function tombolSalin(ambil, pesan, label) {
 function tutupInfoPaket() { document.querySelectorAll(".pk-info.show").forEach(el => { el.classList.remove("show"); const b = el.previousElementSibling; if (b) b.setAttribute("aria-expanded", "false"); }); }
 document.addEventListener("click", tutupInfoPaket);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutupInfoPaket(); });
+let PK_ISI = bacaLS("pj-pk-isi", true) !== false;   // tampilkan daftar isi di kartu paket
 let pkPlat = "semua";          // filter platform: semua | shopee | tiktok
 const PKSEL = new Set();        // id paket yang dicentang
 let pkTampil = [];              // paket yang sedang tampil (setelah filter + cari)
@@ -1726,7 +1758,9 @@ function paketKurang(p) {
   if (!(Number(d.harga) > 0)) k.push("harga jual belum diisi");
   return k;
 }
+function segarTombolIsi() { const b = $("pkIsiAll"); if (b) b.textContent = PK_ISI ? "Sembunyikan semua isi" : "Tampilkan semua isi"; }
 function renderPaketDb() {
+  segarTombolIsi();
   if ($("pgPaket").hidden) return;
   renderPaketStatus();
   if (obsPk) obsPk.disconnect();
@@ -1735,7 +1769,7 @@ function renderPaketDb() {
   if (belum && !$("pkBulkBtn").disabled) $("pkBulkBtn").textContent = "Catat tarif saat ini ke " + belum + " paket yang belum tercatat";
   [...PKSEL].forEach(id => { if (!PAKETDB.some(p => p.id === id)) PKSEL.delete(id); });
   renderPkFilter();
-  const q = $("pkSearch").value.trim().toLowerCase(), kata = q.split(/\s+/).filter(Boolean);
+  const q = $("pkSearch").value.trim().toLowerCase(), kata = tokKata(q);
   const list = $("pkList"); list.innerHTML = "";
   const U = new Map(); PAKETDB.forEach(p => U.set(p.id, hitungPaket(p)));
   const untungDari = (p) => { const u = U.get(p.id); return u && (Number((p.data || {}).harga) || 0) > 0 && ((p.data || {}).items || []).length ? u.untung : null; };
@@ -1758,8 +1792,10 @@ function renderPaketDb() {
     else if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
     const its = (p.data && p.data.items) || [];
     const gudang = (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase();
-    return !kata.length || kata.every(w => gudang.includes(w));
+    return cocokKata(kata, gudang);
   }).sort(sorter);
+  // nama paket yang cocok ditaruh di atas, baru paket yang cocok lewat isi barangnya (urutan pilihanmu tetap dipakai di dalam tiap kelompok)
+  if (kata.length) { const nm = new Map(arr.map(p => [p.id, cocokKata(kata, pkNama(p)) ? 0 : 1])); arr.sort((a, b) => nm.get(a.id) - nm.get(b.id)); }
   pkTampil = arr; segarSelBar();
   if (!arr.length) { list.append(mk("div", "empty", PAKETDB.length ? "Tidak ada paket yang cocok." : "Belum ada paket. Susun paket di kalkulator, lalu ketuk “Simpan ke database”.")); return; }
   arr.forEach(p => {
@@ -1803,21 +1839,28 @@ function renderPaketDb() {
       tarifEl.append(ib, pn);
     }
     const kurang = paketKurang(p);
-    if (kurang.length) { const bd = mk("div", "badge-draft", "Belum lengkap · " + kurang.join(", ")); main.append(top, subEl, bd, uEl, tarifEl); }
-    else main.append(top, subEl, uEl, tarifEl);
+    const isiBtn = mk("button", "pk-infobtn pk-isibtn"), rowEl = mk("div", "pk-btnrow"); isiBtn.type = "button";
+    if (tr) rowEl.append(tarifEl, isiBtn); else rowEl.append(isiBtn);
+    const bagian = [top, subEl]; if (kurang.length) bagian.push(mk("div", "badge-draft", "Belum lengkap · " + kurang.join(", "))); bagian.push(uEl); if (!tr) bagian.push(tarifEl); bagian.push(rowEl);
+    main.append(...bagian);
     // ikon kecil + nama untuk tiap barang di paket (yang cocok dengan pencarian ditandai kuning)
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];
     its.forEach(x => grp.set(x.n, (grp.get(x.n) || 0) + 1));
     grp.forEach((k, n) => {
-      const cocokCari = kata.length && kata.some(w => n.toLowerCase().includes(w));
+      const cocokCari = kata.length && kata.some(w => cocokKata([w], n));
       const chip = mk("span", "pk-it" + (cocokCari ? " hit" : "")), ic = mk("span", "ico"), lt = mk("span", "", n.trim().charAt(0).toUpperCase()), im = document.createElement("img");
       im.alt = ""; im.hidden = true; ic.append(lt, im); chip.append(ic, document.createTextNode(n));
       if (k > 1) chip.append(mk("b", "", "×" + k));
       wrap.append(chip); icons.push({ n, im, lt });
     });
     main.append(wrap);
-    const ops = mk("div", "ops"), dl = mk("button", "pk-dl", "Unduh"), eh = mk("button", "", "Ubah harga"), bk = mk("button", "", "Buka"), hp = mk("button", "del", "Hapus");
-    dl.type = eh.type = bk.type = hp.type = "button"; ops.append(eh, bk, hp);
+    // isi paket bisa disembunyikan/ditampilkan; saat mencari, isi yang cocok otomatis terbuka
+    let tampilIsi = PK_ISI || (kata.length > 0 && wrap.querySelector(".hit") !== null);
+    const segarIsi = () => { wrap.hidden = !tampilIsi; isiBtn.textContent = (tampilIsi ? "Sembunyikan isi" : "Lihat isi") + " (" + grp.size + ")"; isiBtn.setAttribute("aria-expanded", String(tampilIsi)); };
+    isiBtn.addEventListener("click", (e) => { e.stopPropagation(); tampilIsi = !tampilIsi; segarIsi(); }); segarIsi();
+    const ops = mk("div", "ops"), dl = mk("button", "pk-dl", "Unduh"), eh = mk("button", "", "Ubah harga"), bk = mk("button", "", "Buka"), dp = mk("button", "", "Duplikat"), hp = mk("button", "del", "Hapus");
+    dl.type = eh.type = bk.type = dp.type = hp.type = "button"; ops.append(eh, bk, dp, hp);
+    dp.addEventListener("click", (e) => { e.stopPropagation(); bukaDup(p); });
     // Ubah harga jual langsung dari database (tanpa membuka paket), untung berubah secara langsung
     const ed = mk("div", "pk-ed"); ed.hidden = true;
     const edR = mk("div", "r"), hin = document.createElement("input"); hin.className = "input"; hin.inputMode = "numeric"; hin.placeholder = "Harga jual baru"; hin.setAttribute("aria-label", "Harga jual baru");
@@ -2066,6 +2109,57 @@ $("saveNewNama").addEventListener("keydown", (e) => { if (e.key === "Enter") { e
 $("saveBatal").addEventListener("click", tutupSimpan);
 $("saveOv").addEventListener("click", (e) => { if (e.target === $("saveOv")) tutupSimpan(); });
 
+/* ---- Duplikat paket ke TikTok atau Shopee ---- */
+let DUP = null;
+function namaDupBaru(nama, plat) {
+  const base = nama.replace(/\s*\((TikTok|Shopee)\)\s*$/i, "").trim() + " (" + PF[plat].nama + ")";
+  let n = base, i = 2;
+  while (PAKETDB.some(x => normNama(pkNama(x)) === normNama(n))) n = base + " " + (i++);
+  return n;
+}
+function segarDup(resetNama) {
+  document.querySelectorAll("#dupSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === DUP.plat)));
+  if (resetNama) $("dupNama").value = namaDupBaru(pkNama(DUP.p), DUP.plat);
+  $("dupInfo").textContent = DUP.plat === DUP.p.plat
+    ? "Salinan tetap di " + PF[DUP.plat].nama + ". Isi, harga jual, dan susunan gambar disalin apa adanya."
+    : "Isi, harga jual, dan susunan gambar disalin. Potongan platform memakai tarif " + PF[DUP.plat].nama + " terakhir yang tersimpan di perangkat ini, jadi cek harga jualnya setelah ini.";
+  $("dupErr").textContent = "";
+}
+function bukaDup(p) {
+  DUP = { p, plat: p.plat === "tiktok" ? "shopee" : "tiktok", edit: false };
+  $("dupSub").textContent = "Salin paket “" + pkNama(p) + "” sebagai paket baru. Nama paket harus beda dari yang sudah ada.";
+  segarDup(true); $("dupOv").classList.add("show");
+  setTimeout(() => { $("dupNama").focus(); $("dupNama").select(); }, 40);
+}
+function tutupDup() { $("dupOv").classList.remove("show"); DUP = null; }
+document.querySelectorAll("#dupSeg button").forEach(b => b.addEventListener("click", () => { if (!DUP) return; DUP.plat = b.dataset.p; segarDup(!DUP.edit); }));
+$("dupNama").addEventListener("input", () => { if (DUP) { DUP.edit = true; $("dupErr").textContent = ""; } });
+$("dupNama").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("dupOk").click(); } });
+$("dupBatal").addEventListener("click", tutupDup);
+$("dupOv").addEventListener("click", (e) => { if (e.target === $("dupOv")) tutupDup(); });
+$("dupOk").addEventListener("click", async () => {
+  if (!DUP) return;
+  const nm = $("dupNama").value.trim().replace(/\s+/g, " "), src = DUP.p, plat = DUP.plat;
+  if (!nm) { $("dupErr").textContent = "Nama paket baru belum diisi."; return; }
+  if (PAKETDB.some(x => normNama(pkNama(x)) === normNama(nm))) { $("dupErr").textContent = "Nama itu sudah dipakai paket lain. Pakai nama yang berbeda."; return; }
+  if (!CONN.url || !CONN.kunci) { $("dupErr").textContent = "Belum terhubung ke Apps Script."; return; }
+  const data = JSON.parse(JSON.stringify(src.data || {}));
+  data.nama = nm; delete data.draft;
+  if (plat !== src.plat) {
+    data.tarif = salinCfg(CFGS[plat]);
+    data.custom = (CUSTOM[plat] || []).map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" }));
+  }
+  const id = newPkId(), btn = $("dupOk"), t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyimpan…";
+  try {
+    const j = await panggilAman("paketSimpan", { id, nama: nm, plat, data, thumb: "" });
+    const rec = { id: j.id || id, nama: nm, plat, ts: Number(j.ts) || Date.now(), data, th: 0 };
+    PAKETDB = PAKETDB.filter(x => x.id !== rec.id); PAKETDB.push(rec); simpanLS("pj-paketdb", PAKETDB);
+    tutupDup(); renderPaketDb();
+    toast("Paket diduplikat ke " + PF[plat].nama + ": “" + nm + "”.", 4200);
+  } catch (e) { $("dupErr").textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = t0; }
+});
+
 function simpanPaketDb() {
   const nama = $("nama").value.trim().replace(/\s+/g, " "), dipilih = PAKET.filter(r => r.chosen);
   if (!nama) { toast("Isi nama produk dulu"); $("nama").focus(); return; }
@@ -2172,6 +2266,7 @@ async function catatTarifMassal() {
   finally { btn.disabled = false; renderPaketDb(); }
 }
 $("pkBulkBtn").addEventListener("click", catatTarifMassal);
+$("pkIsiAll").addEventListener("click", () => { PK_ISI = !PK_ISI; simpanLS("pj-pk-isi", PK_ISI); renderPaketDb(); });
 $("pkSearch").addEventListener("input", renderPaketDb);
 $("pkRefresh").addEventListener("click", () => muatPaketDb(false));
 $("backCalc2").addEventListener("click", () => { location.hash = ""; });

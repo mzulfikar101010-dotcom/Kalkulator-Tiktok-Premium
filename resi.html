@@ -65,6 +65,8 @@ button.addpk:hover{background:var(--warn-bg)}
 .tabs button{border:0;border-radius:999px;padding:8px 20px;color:var(--mute);background:transparent}
 .tabs button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:var(--sh)}
 .tabs button:disabled{opacity:.4}
+.tabs.wrapt{flex-wrap:wrap;border-radius:18px;display:flex;width:fit-content;max-width:100%}
+.tabs.wrapt button{max-width:100%}
 .stepper{display:flex;align-items:center;gap:10px;margin:4px 0 6px}
 .stepper button{width:44px;height:44px;padding:0;border-radius:50%;font-size:22px;line-height:1;display:grid;place-items:center}
 .stepper input{width:90px;height:44px;text-align:center;font:600 22px var(--font);border:1px solid var(--line);border-radius:12px;background:#fff;-moz-appearance:textfield}
@@ -210,7 +212,7 @@ a.dlb:hover{background:var(--acc-soft)}
 <p class="msg" id="cs"></p>
 <div id="cfg"></div>
 <input type="file" id="cfi" accept="image/*" hidden>
-<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button></div>
+<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button></div>
 <div class="bar" id="cbar" hidden><i></i></div>
 <p class="msg" id="cst" aria-live="polite"></p>
 </section>
@@ -221,7 +223,9 @@ a.dlb:hover{background:var(--acc-soft)}
 <div id="vview" hidden>
 <section class="cardx">
 <h2>Gambar Etalase Paket</h2>
-<p class="sub">Untuk etalase yang punya banyak varian SKU (Paket 1, Paket 2, ...), picking list hanya memberi satu gambar. Upload gambar tiap paket di sini sekali saja. Gambar tersimpan permanen di browser ini dan otomatis terpasang setiap kali resi etalase ini diproses. Gambar ini hanya dipakai untuk halaman keterangan, bukan dari Database kalkulator.</p>
+<p class="sub">Untuk etalase yang punya banyak varian SKU (Paket 1, Paket 2, ...), picking list hanya memberi satu gambar. Upload gambar tiap paket di sini sekali saja. Punya etalase lain? Buat kelompok baru lewat tombol di bawah, tiap kelompok punya nama dan gambarnya sendiri. Gambar tersimpan permanen di browser ini dan otomatis terpasang setiap kali resi etalase ini diproses. Gambar ini hanya dipakai untuk halaman keterangan, bukan dari Database kalkulator.</p>
+<div class="tabs wrapt" id="vgt" role="tablist" aria-label="Kelompok etalase" style="margin-top:14px"></div>
+<div class="acts" style="margin:-6px 0 4px"><button id="vgnew" type="button">+ Kelompok etalase baru</button><button class="x" id="vgdel" type="button">Hapus kelompok ini</button></div>
 <label for="vn">Nama etalase (sama seperti di resi)</label>
 <input type="text" id="vn" autocomplete="off">
 <div class="vg" id="vg"></div>
@@ -429,8 +433,9 @@ function rebuildPicks(){S.pickMap=new Map();S.pickFiles.forEach(pf=>pf.items.for
 /* ================= Etalase dengan banyak varian SKU (Paket 1, Paket 2, ...) =================
    Picking list hanya memberi 1 gambar per etalase, jadi gambar tiap paket disimpan permanen di browser
    (IndexedDB) lewat halaman "Gambar Etalase Paket". Kalau etalase ini muncul di resi, gambar dipasang otomatis sesuai SKU. */
-const V={cfg:{name:'JAJAN TOPLES LEBARAN SPESIAL CAMPUR Chocolate Food Snack Toples Makanan',n:8},imgs:{},ok:false,tgt:0};
-const vSlot=i=>'paket'+i;
+const V={groups:[],imgs:{},ok:false,tgt:0,cur:0};
+/* Kelompok pertama (g0) memakai kunci lama 'paketN' supaya gambar yang sudah tersimpan tetap terbaca */
+const vSlot=(g,i)=>g.id==='g0'?'paket'+i:g.id+':paket'+i;
 const VDB={
  db:null,
  open(){return new Promise(res=>{try{const r=indexedDB.open('rr_paket',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>{this.db=r.result;res(true);};r.onerror=()=>res(false);r.onblocked=()=>res(false);}catch(e){res(false);}});},
@@ -444,30 +449,51 @@ function vSet(k,v){
  V.imgs[k]={bytes:v.bytes,url:URL.createObjectURL(new Blob([v.bytes],{type:'image/jpeg'})),png:false,w:v.w,h:v.h,auto:true,srcId:'var'};
  return old;
 }
-function vMatch(name){
- const a=simp(name),b=simp(V.cfg.name);
- /* cocok kalau sama, atau salah satunya memuat yang lain (toleran awalan seperti "AF_" di depan nama etalase) */
- return!!a&&!!b&&(a===b||(Math.min(a.length,b.length)>=20&&(a.includes(b)||b.includes(a))));
+/* Cari kelompok etalase yang namanya cocok: sama persis, atau salah satunya memuat yang lain (toleran awalan "AF_") */
+function vFind(name){
+ const a=simp(name);if(!a)return null;
+ let best=null,bs=-1;
+ V.groups.forEach(g=>{
+  const b=simp(g.name);if(!b)return;
+  let sc=-1;
+  if(a===b)sc=1000;
+  else if(Math.min(a.length,b.length)>=20&&(a.includes(b)||b.includes(a)))sc=500-Math.abs(a.length-b.length);
+  if(sc>bs){bs=sc;best=g;}
+ });
+ return best;
 }
 /* Satu baris produk di resi -> {key,name,vsku?}. Hanya etalase varian yang SKU-nya ikut menentukan kelompok. */
 function lineProd(l,fallback){
  const n=norm((l&&l.name)||fallback||'');
  if(!n)return null;
- const sk=norm((l&&l.sku)||''),sks=simp(sk);
- if(sk&&sks!=='default'&&vMatch(n)){
-  const m=/^paket0*(\d+)$/.exec(sks),vs=m?vSlot(+m[1]):sks;
+ const sk=norm((l&&l.sku)||''),sks=simp(sk),g=(sk&&sks!=='default')?vFind(n):null;
+ if(g){
+  const m=/^paket0*(\d+)$/.exec(sks),vs=m?vSlot(g,+m[1]):(g.id==='g0'?sks:g.id+':'+sks);
   /* nama tampil: "<nama etalase> - Paket N" (nomor paket di belakang) */
   return{key:n.toLowerCase()+'|'+vs,name:n+' - '+(m?'Paket '+(+m[1]):sk),vsku:vs};
  }
  return{key:n.toLowerCase(),name:n};
 }
+function saveVgroups(){try{localStorage.setItem('rr_var_groups',JSON.stringify(V.groups));}catch(e){}}
 async function loadV(){
- try{const j=JSON.parse(localStorage.getItem('rr_var_cfg')||'null');if(j){if(j.name)V.cfg.name=String(j.name);if(j.n>=1)V.cfg.n=Math.min(40,Math.floor(j.n));}}catch(e){}
+ try{
+  const j=JSON.parse(localStorage.getItem('rr_var_groups')||'null');
+  if(Array.isArray(j))V.groups=j.filter(g=>g&&g.id&&typeof g.name==='string').map(g=>({id:String(g.id),name:g.name,n:Math.max(1,Math.min(40,Math.floor(g.n)||1))}));
+ }catch(e){}
+ if(!V.groups.length){   /* migrasi dari pengaturan lama: satu etalase saja */
+  let name='JAJAN TOPLES LEBARAN SPESIAL CAMPUR Chocolate Food Snack Toples Makanan',n=8;
+  try{const j=JSON.parse(localStorage.getItem('rr_var_cfg')||'null');if(j){if(j.name)name=String(j.name);if(j.n>=1)n=Math.min(40,Math.floor(j.n));}}catch(e){}
+  V.groups=[{id:'g0',name,n}];
+ }
  V.ok=await VDB.open();
  if(V.ok){
   (await VDB.all()).forEach(([k,v])=>{if(v&&v.bytes)vSet(k,v);});
-  Object.keys(V.imgs).forEach(k=>{const m=/^paket(\d+)$/.exec(k);if(m&&+m[1]>V.cfg.n)V.cfg.n=Math.min(40,+m[1]);});
+  Object.keys(V.imgs).forEach(k=>{
+   const m=/^(?:(e[a-z0-9]+):)?paket(\d+)$/.exec(k),g=m&&V.groups.find(x=>x.id===(m[1]||'g0'));
+   if(g&&+m[2]>g.n)g.n=Math.min(40,+m[2]);
+  });
  }
+ saveVgroups();
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}catch(e){}
  S.noAuto.clear();applyPicks(plan().items);renderCfg();renderV();
 }
@@ -1117,7 +1143,7 @@ function updSummary(){
  $('#cgo').hidden=done;$('#cgo').disabled=S.cbusy||noName>0;
  $('#cgo').textContent=pend===parts.length?`Convert semua (${pend} file)`:`Convert ${pend} file lagi`;
  $('#ctk').hidden=!done;$('#cda').hidden=!done;
- $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;   /* tidak perlu convert dulu, cukup nama packer terisi */
+ $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;$('#cover').disabled=S.cbusy;   /* tidak perlu convert dulu, cukup nama packer terisi */
  $('#ctk').textContent=`Tampilkan (${parts.length} tab)`;
 }
 const cfgEl=$('#cfg');
@@ -1436,11 +1462,11 @@ async function convertAll(){
  const miss=missingList().filter(x=>x.st==='none'||x.st==='kosong');
  if(miss.length&&!confirm(`${miss.length} paket belum ada (atau belum terisi) di database, jadi halaman rincian barangnya tidak bisa dibuat dan tidak masuk daftar keseluruhan.\n\nLanjut convert tanpa itu? Pilih Batal untuk melengkapi dulu.`))return;
  S.cbusy=true;updSummary();
- const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date(),overall=overallData();
+ const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
  try{
   for(const[k,[o,i]]of pend.entries()){
    const r=await buildRapi(ctx,o.gs,o.cfg.packer.trim(),S.imgs,S.foot,(d,t)=>{const b=$('#cbar');b.hidden=false;b.firstElementChild.style.width=(((k+d/t)/pend.length)*100)+'%';msg('#cst',`File ${k+1} dari ${pend.length}: resi ${d} dari ${t}...`);},
-    {info:infoFor(i,now),overall:i===parts.length-1?overall:null,min:CFG.minPaket,now});
+    {info:infoFor(i,now),overall:null,min:CFG.minPaket,now});
    const used=new Set(parts.filter(p=>p.cfg.res).map(p=>p.cfg.res.name));
    const name=used.has(r.fname)?r.fname.replace(/\.pdf$/i,`_${i+1}.pdf`):r.fname;
    o.cfg.res={url:URL.createObjectURL(new Blob([r.bytes],{type:'application/pdf'})),name,total:r.total,tight:r.tight,nospot:r.nospot};
@@ -1502,7 +1528,7 @@ async function saveInfoZip(){
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
  const dir=await dirReady(true);
  S.cbusy=true;updSummary();
- const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date(),overall=overallData();
+ const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
  try{
   const by=new Map();
   S.parts.forEach(o=>{const k=packerKey(o);if(!by.has(k))by.set(k,[]);by.get(k).push(o);});
@@ -1512,7 +1538,7 @@ async function saveInfoZip(){
    const m=new Map();
    list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
    const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
-   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:{resi,paket,now},overall:n===by.size?overall:null,min:CFG.minPaket,now});
+   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:{resi,paket,now},overall:null,min:CFG.minPaket,now});
    let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
    files.push({name,bytes:r.bytes});
    await sleep(0);
@@ -1523,6 +1549,25 @@ async function saveInfoZip(){
  freeCtx(ctx);S.cbusy=false;updSummary();
 }
 $('#cinfo').onclick=saveInfoZip;
+/* Daftar Pengambilan Barang Keseluruhan: PDF terpisah untuk kamu (semua packer, semua resi) */
+async function saveOverall(){
+ if(!S.parts.length)return;
+ if(DB.state==='loading'){msg('#cst','Database masih dimuat, coba lagi sebentar lagi.',1);return;}
+ const nd=needsOf(S.parts.flatMap(o=>o.gs)),rows=tableRows(nd.rows);
+ if(!rows.length){msg('#cst','Belum ada barang yang bisa dihitung. Pastikan paket di resi sudah ada di database.',1);return;}
+ const dir=await dirReady(true);
+ try{
+  const{PDFDocument,StandardFonts}=PDFLib,out=await PDFDocument.create(),now=new Date();
+  const F={bold:await out.embedFont(StandardFonts.HelveticaBold),reg:await out.embedFont(StandardFonts.Helvetica)};
+  out.setTitle('Daftar Pengambilan Barang Keseluruhan');
+  addTablePages(out,F,595,842,{heading:'Daftar Pengambilan Barang Keseluruhan :',rows,blank:'fill',note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''});
+  const paket=S.parts.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),resi=S.parts.reduce((a,o)=>a+o.n,0);
+  const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
+  const r=await deliver(name,new Blob([await out.save()],{type:'application/pdf'}),dir);
+  msg('#cst',`Daftar keseluruhan (${rows.length} barang) disimpan sebagai ${name}`+(r.folder?` di folder "${r.folder}".`:'.'));
+ }catch(e){console.error(e);msg('#cst','Gagal membuat daftar keseluruhan: '+((e&&e.message)||e),1);}
+}
+$('#cover').onclick=saveOverall;
 $('#cda').onclick=()=>saveAll(S.parts.filter(o=>o.cfg.res).map(o=>({url:o.cfg.res.url,name:o.cfg.res.name})));
 
 /* ================= Mulai ulang ================= */
@@ -1547,27 +1592,32 @@ function showView(){
 $('#vbtn').onclick=()=>{location.hash=location.hash==='#paket'?'':'paket';};
 $('#vback').onclick=()=>{location.hash='';};
 addEventListener('hashchange',showView);
+const vGrp=()=>V.groups[V.cur]||V.groups[0];
 function renderV(){
- $('#vn').value=V.cfg.name;
+ if(!V.groups.length)return;   /* belum selesai dimuat */
+ if(V.cur>=V.groups.length)V.cur=0;
+ const g=vGrp();
+ $('#vgt').innerHTML=V.groups.map((x,i)=>`<button type="button" role="tab" data-vg="${i}" aria-selected="${i===V.cur}">${esc(x.name.length>32?x.name.slice(0,32)+'…':x.name)||'(belum diberi nama)'}</button>`).join('');
+ $('#vn').value=g.name;
  let h='';
- for(let i=1;i<=V.cfg.n;i++){
-  const im=V.imgs[vSlot(i)];
+ for(let i=1;i<=g.n;i++){
+  const im=V.imgs[vSlot(g,i)];
   h+=`<div class="vcard${im?' ok':''}"><b>Paket ${i}</b><div class="thumb vthumb" tabindex="0" role="button" data-vi="${i}" aria-label="Gambar Paket ${i}">${im?`<img src="${im.url}" alt="Paket ${i}">`:'+ Gambar'}</div><span>${im?'Gambar tersimpan':'Belum ada gambar'}</span>${im?`<button class="x" type="button" data-vd="${i}">Hapus gambar</button>`:''}</div>`;
  }
  $('#vg').innerHTML=h;
- $('#vrm').disabled=V.cfg.n<=1;$('#vadd').disabled=V.cfg.n>=40;
+ $('#vrm').disabled=g.n<=1;$('#vadd').disabled=g.n>=40;$('#vgdel').disabled=V.groups.length<=1;
  if(!V.ok)msg('#vm','Browser ini tidak mengizinkan penyimpanan permanen (mungkin mode private). Gambar hanya bertahan sampai halaman ditutup.',1);
 }
 /* gambar etalase berubah: pasang ulang ke kartu file yang sedang terbuka tanpa menghapus nama packer */
 function vRefresh(){S.noAuto.clear();applyPicks(plan().items);renderCfg();renderV();}
 function vSummary(){
- let n=0;for(let i=1;i<=V.cfg.n;i++)if(V.imgs[vSlot(i)])n++;
- return n===V.cfg.n?`Semua ${n} paket sudah ada gambarnya (tersimpan permanen di browser ini).`:`${n} dari ${V.cfg.n} paket sudah ada gambarnya (tersimpan permanen di browser ini).`;
+ const g=vGrp();let n=0;for(let i=1;i<=g.n;i++)if(V.imgs[vSlot(g,i)])n++;
+ return n===g.n?`Semua ${n} paket sudah ada gambarnya (tersimpan permanen di browser ini).`:`${n} dari ${g.n} paket sudah ada gambarnya (tersimpan permanen di browser ini).`;
 }
 async function setVImg(i,f){
  if(!f||!f.type.startsWith('image/'))return;
  try{
-  const im=await shrink(f,1400,false),k=vSlot(i);
+  const g=vGrp(),im=await shrink(f,1400,false),k=vSlot(g,i);
   const old=vSet(k,im);
   const saved=V.ok?await VDB.put(k,{bytes:im.bytes,w:im.w,h:im.h}):false;
   vRefresh();
@@ -1577,7 +1627,7 @@ async function setVImg(i,f){
  }catch(e){console.error(e);msg('#vm','Gambar gagal dibaca.',1);}
 }
 async function delVImg(i){
- const k=vSlot(i),old=V.imgs[k];if(!old)return;
+ const g=vGrp(),k=vSlot(g,i),old=V.imgs[k];if(!old)return;
  delete V.imgs[k];if(V.ok)await VDB.del(k);
  vRefresh();URL.revokeObjectURL(old.url);
  msg('#vm',`Gambar Paket ${i} dihapus. ${vSummary()}`);
@@ -1592,17 +1642,37 @@ vg.addEventListener('dragover',e=>{const t=e.target.closest('[data-vi]');if(t){e
 vg.addEventListener('dragleave',e=>{const t=e.target.closest('[data-vi]');if(t)t.classList.remove('on');});
 vg.addEventListener('drop',e=>{const t=e.target.closest('[data-vi]');if(t){e.preventDefault();t.classList.remove('on');setVImg(+t.dataset.vi,e.dataTransfer.files[0]);}});
 $('#vfi').onchange=e=>{const f=e.target.files[0];e.target.value='';if(V.tgt&&f)setVImg(V.tgt,f);};
+$('#vgt').addEventListener('click',e=>{const b=e.target.closest('[data-vg]');if(b){V.cur=+b.dataset.vg;msg('#vm','');renderV();}});
 $('#vn').onchange=e=>{
- const v=norm(e.target.value);
- if(!v||v===V.cfg.name){e.target.value=V.cfg.name;return;}
- if(change(()=>{V.cfg.name=v;saveVcfg();}))msg('#vm','Nama etalase disimpan.');
- else{e.target.value=V.cfg.name;msg('#vm','Nama etalase tidak diubah (dibatalkan, atau pembagian di halaman resi sedang berjalan).',1);}
+ const g=vGrp(),v=norm(e.target.value);
+ if(!v||v===g.name){e.target.value=g.name;return;}
+ if(V.groups.some(x=>x!==g&&simp(x.name)===simp(v))){e.target.value=g.name;msg('#vm','Nama itu sudah dipakai kelompok etalase lain.',1);return;}
+ if(change(()=>{g.name=v;saveVgroups();}))msg('#vm','Nama etalase disimpan.');
+ else{e.target.value=g.name;msg('#vm','Nama etalase tidak diubah (dibatalkan, atau pembagian di halaman resi sedang berjalan).',1);}
+ renderV();
 };
-$('#vadd').onclick=()=>{if(V.cfg.n<40){V.cfg.n++;saveVcfg();renderV();}};
+/* kelompok etalase baru: nama diisi sama seperti di resi, lalu gambar tiap paket diunggah */
+$('#vgnew').onclick=()=>{
+ const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);
+ V.groups.push({id,name:'',n:4});V.cur=V.groups.length-1;saveVgroups();renderV();
+ msg('#vm','Kelompok baru dibuat. Isi nama etalasenya (sama seperti di resi), lalu unggah gambar tiap paket.');
+ $('#vn').focus();
+};
+$('#vgdel').onclick=async()=>{
+ if(V.groups.length<=1)return;
+ const g=vGrp(),keys=Object.keys(V.imgs).filter(k=>{for(let i=1;i<=40;i++)if(k===vSlot(g,i))return true;return false;});
+ if(!confirm(`Hapus kelompok etalase "${g.name||'(belum diberi nama)'}"${keys.length?` beserta ${keys.length} gambarnya`:''}?`))return;
+ if(!change(()=>{
+  keys.forEach(k=>{const o=V.imgs[k];delete V.imgs[k];if(V.ok)VDB.del(k);if(o)URL.revokeObjectURL(o.url);});
+  V.groups.splice(V.cur,1);V.cur=0;saveVgroups();
+ },'Menghapus kelompok ini akan menghapus nama packer dan hasil convert. Lanjutkan?'))return;
+ renderV();msg('#vm','Kelompok etalase dihapus.');
+};
+$('#vadd').onclick=()=>{const g=vGrp();if(g.n<40){g.n++;saveVgroups();renderV();}};
 $('#vrm').onclick=async()=>{
- const i=V.cfg.n;if(i<=1)return;
- if(V.imgs[vSlot(i)]){if(!confirm(`Paket ${i} punya gambar tersimpan. Hapus paket ini beserta gambarnya?`))return;await delVImg(i);}
- V.cfg.n--;saveVcfg();renderV();
+ const g=vGrp(),i=g.n;if(i<=1)return;
+ if(V.imgs[vSlot(g,i)]){if(!confirm(`Paket ${i} punya gambar tersimpan. Hapus paket ini beserta gambarnya?`))return;await delVImg(i);}
+ g.n--;saveVgroups();renderV();
 };
 
 /* ================= Instal sebagai aplikasi (PWA) ================= */

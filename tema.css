@@ -105,3 +105,5 @@ body.calc .lock-card .lerr{color:var(--err)}
 body.calc .install{background:var(--blue-bg)}
 .badge-draft{display:inline-flex;align-items:center;gap:5px;font:600 12px var(--font);background:var(--warn-bg);color:var(--warn);padding:3px 10px;border-radius:999px;margin-top:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+body.calc .pk-main .ops{flex-wrap:wrap;justify-content:flex-end}
+body.calc .pk-main .ops button{white-space:nowrap}
