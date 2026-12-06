@@ -605,6 +605,7 @@
         <label><input type="checkbox" id="pkSelAll"><span>Centang semua yang tampil</span></label>
         <span id="pkSelCount">0 dipilih</span>
         <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga / potongan</button>
+        <button class="mini" id="pkDupBtn" type="button" disabled>Duplikat</button>
       </div>
       <div id="pkList"></div>
     </section>
@@ -670,6 +671,26 @@
     <div class="actions" style="flex-direction:column">
       <button class="btn" id="dupOk" type="button">Duplikat paket</button>
       <button class="btn ghost" id="dupBatal" type="button" style="width:100%">Batal</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="dupMOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dupMTitle">
+    <h2 id="dupMTitle">Duplikat paket terpilih</h2>
+    <p class="sub" id="dupMSub"></p>
+    <label class="lbl">Duplikat ke</label>
+    <div class="seg" id="dupMSeg" role="group" aria-label="Platform tujuan"><button type="button" data-p="tiktok" aria-pressed="false"><i></i>TikTok</button><button type="button" data-p="shopee" aria-pressed="false"><i></i>Shopee</button></div>
+    <div class="field" style="margin-top:14px">
+      <label class="lbl" for="dupMAwal">Tambahkan awalan di depan nama (boleh kosong)</label>
+      <input class="input" id="dupMAwal" type="text" autocomplete="off" placeholder="Contoh: AF_  atau  Shopee">
+    </div>
+    <p class="sub" id="dupMInfo" style="margin-top:8px"></p>
+    <div class="lbl" style="margin-top:12px">Nama paket hasil duplikat</div>
+    <div id="dupMPrev" style="max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:12px"></div>
+    <div class="err" id="dupMErr" role="alert"></div>
+    <div class="actions" style="flex-direction:column">
+      <button class="btn" id="dupMOk" type="button">Duplikat</button>
+      <button class="btn ghost" id="dupMBatal" type="button" style="width:100%">Batal</button>
     </div>
   </div>
 </div>
@@ -1736,7 +1757,7 @@ const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
 function segarSelBar() {
   const n = PKSEL.size;
   $("pkSelCount").textContent = n + " dipilih";
-  $("pkMassBtn").disabled = n === 0;
+  $("pkMassBtn").disabled = n === 0; $("pkDupBtn").disabled = n === 0;
   const tampilId = pkTampil.map(p => p.id), semua = tampilId.length > 0 && tampilId.every(id => PKSEL.has(id));
   $("pkSelAll").checked = semua;
   $("pkSelAll").disabled = !tampilId.length;
@@ -2176,6 +2197,93 @@ $("dupOk").addEventListener("click", async () => {
     tutupDup(); renderPaketDb();
     toast("Paket diduplikat ke " + PF[plat].nama + ": “" + nm + "”.", 4200);
   } catch (e) { $("dupErr").textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = t0; }
+});
+
+/* ---- Duplikat banyak paket sekaligus (dari paket yang dicentang) ---- */
+let DUPM = null;
+function namaDupMassal(nama, prefix, plat, dipakai) {
+  let base;
+  if (prefix) { const sep = /[\s_\-|:.\/]$/.test(prefix) ? "" : " "; base = (prefix + sep + nama).replace(/\s+/g, " ").trim(); }
+  else base = nama.replace(/\s*\((TikTok|Shopee)\)\s*$/i, "").trim() + " (" + PF[plat].nama + ")";
+  let n = base, i = 2;
+  const ada = (x) => PAKETDB.some(y => normNama(pkNama(y)) === normNama(x)) || dipakai.has(normNama(x));
+  while (ada(n)) n = base + " " + (i++);
+  return n;
+}
+function rencanaDupM() {
+  const awal = $("dupMAwal").value.replace(/^\s+/, ""), dipakai = new Set();
+  return DUPM.list.map(p => { const nama = namaDupMassal(pkNama(p), awal, DUPM.plat, dipakai); dipakai.add(normNama(nama)); return { p, nama }; });
+}
+function segarDupM() {
+  document.querySelectorAll("#dupMSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === DUPM.plat)));
+  const rc = rencanaDupM(), box = $("dupMPrev"); box.textContent = "";
+  rc.slice(0, 200).forEach(({ p, nama }) => {
+    const r = mk("div", "", ""); r.style.cssText = "padding:8px 12px;border-bottom:1px solid var(--line-2);font-size:14px;line-height:1.35";
+    const a = mk("div", "", pkNama(p)); a.style.cssText = "color:var(--mute);font-size:12px";
+    const b = mk("div", "", nama); b.style.fontWeight = "600";
+    r.append(a, b); box.append(r);
+  });
+  const n = rc.length, mix = DUPM.list.some(p => p.plat !== DUPM.plat);
+  $("dupMInfo").textContent = mix
+    ? "Isi, harga jual, dan susunan gambar disalin. Paket yang pindah platform memakai tarif " + PF[DUPM.plat].nama + " terakhir yang tersimpan di perangkat ini, jadi cek harga jualnya setelah ini."
+    : "Salinan tetap di " + PF[DUPM.plat].nama + ". Isi, harga jual, dan susunan gambar disalin apa adanya.";
+  if (!$("dupMAwal").value.trim()) $("dupMInfo").textContent += " Tanpa awalan, nama diberi tanda (" + PF[DUPM.plat].nama + ") di belakangnya.";
+  $("dupMOk").textContent = "Duplikat " + n + " paket"; $("dupMErr").textContent = "";
+}
+function bukaDupM() {
+  const list = PAKETDB.filter(p => PKSEL.has(p.id));
+  if (!list.length) return;
+  const asal = new Set(list.map(p => p.plat));
+  DUPM = { list, plat: asal.size === 1 && asal.has("tiktok") ? "shopee" : asal.size === 1 && asal.has("shopee") ? "tiktok" : PLAT };
+  $("dupMSub").textContent = list.length + " paket dipilih. Tiap paket disalin sebagai paket baru.";
+  $("dupMAwal").value = ""; segarDupM(); $("dupMOv").classList.add("show");
+  setTimeout(() => $("dupMAwal").focus(), 40);
+}
+function tutupDupM() { $("dupMOv").classList.remove("show"); DUPM = null; }
+$("pkDupBtn").addEventListener("click", bukaDupM);
+document.querySelectorAll("#dupMSeg button").forEach(b => b.addEventListener("click", () => { if (DUPM) { DUPM.plat = b.dataset.p; segarDupM(); } }));
+$("dupMAwal").addEventListener("input", () => { if (DUPM) segarDupM(); });
+$("dupMAwal").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("dupMOk").click(); } });
+$("dupMBatal").addEventListener("click", tutupDupM);
+$("dupMOv").addEventListener("click", (e) => { if (e.target === $("dupMOv")) tutupDupM(); });
+$("dupMOk").addEventListener("click", async () => {
+  if (!DUPM) return;
+  if (!CONN.url || !CONN.kunci) { $("dupMErr").textContent = "Belum terhubung ke Apps Script."; return; }
+  const plat = DUPM.plat, rc = rencanaDupM(), btn = $("dupMOk"), t0 = btn.textContent;
+  const siap = rc.map(({ p: src, nama }) => {
+    const data = JSON.parse(JSON.stringify(src.data || {}));
+    data.nama = nama; delete data.draft;
+    if (plat !== src.plat) {
+      data.tarif = salinCfg(CFGS[plat]);
+      data.custom = (CUSTOM[plat] || []).map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" }));
+    }
+    return { id: newPkId(), nama, plat, data };
+  });
+  btn.disabled = true; let ok = 0;
+  const catat = (r, ts) => { PAKETDB = PAKETDB.filter(x => x.id !== r.id); PAKETDB.push({ id: r.id, nama: r.nama, plat: r.plat, ts: Number(ts) || Date.now(), data: r.data, th: 0 }); ok++; };
+  try {
+    for (let i = 0; i < siap.length; i += 20) {
+      const chunk = siap.slice(i, i + 20);
+      btn.textContent = "Menyimpan " + (i + 1) + "–" + (i + chunk.length) + " dari " + siap.length + "…";
+      let beres = false;
+      try {   // cara cepat: satu panggilan (perlu Kode.gs terbaru)
+        const j = await panggilAman("paketSimpanBanyak", { id: "banyak", daftar: chunk.map(r => ({ id: r.id, nama: r.nama, plat: r.plat, data: r.data, baru: true })) });
+        if (Number(j.jumlah) === chunk.length) { chunk.forEach(r => catat(r, j.ts)); beres = true; }
+      } catch (e) { if (!/tidak dikenal/i.test(e.message)) throw e; }
+      if (!beres) {   // Kode.gs belum diperbarui: simpan satu per satu
+        let k = i;
+        for (const r of chunk) {
+          btn.textContent = "Menyimpan " + (++k) + "/" + siap.length + "…";
+          const j = await panggilAman("paketSimpan", { id: r.id, nama: r.nama, plat: r.plat, data: r.data, thumb: "" });
+          catat(r, j.ts);
+        }
+      }
+      simpanLS("pj-paketdb", PAKETDB);
+    }
+    tutupDupM(); PKSEL.clear(); renderPaketDb();
+    toast(ok + " paket diduplikat ke " + PF[plat].nama + ".", 4200);
+  } catch (e) { $("dupMErr").textContent = "Berhenti setelah " + ok + " paket berhasil: " + e.message; simpanLS("pj-paketdb", PAKETDB); renderPaketDb(); }
   finally { btn.disabled = false; btn.textContent = t0; }
 });
 
