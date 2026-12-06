@@ -606,6 +606,7 @@
         <span id="pkSelCount">0 dipilih</span>
         <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga / potongan</button>
         <button class="mini" id="pkDupBtn" type="button" disabled>Duplikat</button>
+        <button class="mini bahaya" id="pkDelBtn" type="button" disabled>Hapus</button>
       </div>
       <div id="pkList"></div>
     </section>
@@ -674,6 +675,19 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="hapusMOv">
+  <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="hapusMTitle">
+    <h2 id="hapusMTitle">Hapus paket terpilih?</h2>
+    <p class="sub" id="hapusMSub"></p>
+    <div id="hapusMPrev" style="max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:12px"></div>
+    <div class="err" id="hapusMErr" role="alert"></div>
+    <div class="actions" style="flex-direction:column">
+      <button class="btn" id="hapusMOk" type="button" style="background:var(--err)">Hapus</button>
+      <button class="btn ghost" id="hapusMBatal" type="button" style="width:100%">Batal</button>
+    </div>
+  </div>
+</div>
+<div class="undo" id="undoBar" hidden><span id="undoTxt"></span><button type="button" id="undoBtn">Urungkan</button></div>
 <div class="overlay" id="dupMOv">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dupMTitle">
     <h2 id="dupMTitle">Duplikat paket terpilih</h2>
@@ -683,6 +697,10 @@
     <div class="field" style="margin-top:14px">
       <label class="lbl" for="dupMAwal">Tambahkan awalan di depan nama (boleh kosong)</label>
       <input class="input" id="dupMAwal" type="text" autocomplete="off" placeholder="Contoh: AF_  atau  Shopee">
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label class="lbl" for="dupMHapus">Hapus kata dari nama (boleh kosong, pisahkan dengan koma)</label>
+      <input class="input" id="dupMHapus" type="text" autocomplete="off" placeholder="Contoh: TikTok, Promo">
     </div>
     <p class="sub" id="dupMInfo" style="margin-top:8px"></p>
     <div class="lbl" style="margin-top:12px">Nama paket hasil duplikat</div>
@@ -1757,7 +1775,7 @@ const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
 function segarSelBar() {
   const n = PKSEL.size;
   $("pkSelCount").textContent = n + " dipilih";
-  $("pkMassBtn").disabled = n === 0; $("pkDupBtn").disabled = n === 0;
+  $("pkMassBtn").disabled = n === 0; $("pkDupBtn").disabled = n === 0; $("pkDelBtn").disabled = n === 0;
   const tampilId = pkTampil.map(p => p.id), semua = tampilId.length > 0 && tampilId.every(id => PKSEL.has(id));
   $("pkSelAll").checked = semua;
   $("pkSelAll").disabled = !tampilId.length;
@@ -2200,9 +2218,80 @@ $("dupOk").addEventListener("click", async () => {
   finally { btn.disabled = false; btn.textContent = t0; }
 });
 
+/* ---- Hapus banyak paket sekaligus (dari spreadsheet), dengan tombol Urungkan ---- */
+let HAPUSM = null, undoTimer = 0, UNDO = null;
+function bukaHapusM() {
+  const list = PAKETDB.filter(p => PKSEL.has(p.id));
+  if (!list.length) return;
+  HAPUSM = { list };
+  $("hapusMSub").textContent = list.length + " paket akan dihapus dari spreadsheet. Setelah itu masih bisa diurungkan sebentar lewat tombol Urungkan, tapi gambar kecil paket harus dibuat ulang.";
+  const box = $("hapusMPrev"); box.textContent = "";
+  list.slice(0, 300).forEach(p => { const r = mk("div", "", pkNama(p) + "  ·  " + (PF[p.plat] ? PF[p.plat].nama : p.plat)); r.style.cssText = "padding:8px 12px;border-bottom:1px solid var(--line-2);font-size:14px"; box.append(r); });
+  $("hapusMOk").textContent = "Hapus " + list.length + " paket"; $("hapusMErr").textContent = "";
+  $("hapusMOv").classList.add("show");
+}
+function tutupHapusM() { $("hapusMOv").classList.remove("show"); HAPUSM = null; }
+$("pkDelBtn").addEventListener("click", bukaHapusM);
+$("hapusMBatal").addEventListener("click", tutupHapusM);
+$("hapusMOv").addEventListener("click", (e) => { if (e.target === $("hapusMOv")) tutupHapusM(); });
+function tampilUndo(daftar) {
+  UNDO = daftar; $("undoTxt").textContent = daftar.length + " paket dihapus.";
+  $("undoBar").hidden = false; clearTimeout(undoTimer); undoTimer = setTimeout(() => { $("undoBar").hidden = true; UNDO = null; }, 30000);
+}
+$("hapusMOk").addEventListener("click", async () => {
+  if (!HAPUSM) return;
+  if (!CONN.url || !CONN.kunci) { $("hapusMErr").textContent = "Belum terhubung ke Apps Script."; return; }
+  const list = HAPUSM.list.slice(), btn = $("hapusMOk"), t0 = btn.textContent, terhapus = [];
+  btn.disabled = true;
+  const catat = (p) => { terhapus.push(p); PAKETDB = PAKETDB.filter(x => x.id !== p.id); PKSEL.delete(p.id); IMGDB.del("pk:" + p.id); if (CURPAKET === p.id) { CURPAKET = null; tampilPaketAktif(null); } };
+  try {
+    let batch = true;
+    for (let i = 0; i < list.length && batch; i += 50) {
+      const chunk = list.slice(i, i + 50);
+      btn.textContent = "Menghapus " + (i + 1) + "–" + (i + chunk.length) + " dari " + list.length + "…";
+      try { await panggilAman("paketHapusBanyak", { id: "banyak", ids: chunk.map(p => p.id) }); chunk.forEach(catat); }
+      catch (e) { if (/tidak dikenal/i.test(e.message)) batch = false; else throw e; }
+    }
+    if (!batch) {   // Kode.gs belum diperbarui: hapus satu per satu
+      let k = terhapus.length;
+      for (const p of list.slice(terhapus.length)) { btn.textContent = "Menghapus " + (++k) + "/" + list.length + "…"; await panggilAman("paketHapus", { id: p.id }); catat(p); }
+    }
+    tutupHapusM();
+  } catch (e) { $("hapusMErr").textContent = "Berhenti setelah " + terhapus.length + " paket terhapus: " + e.message; }
+  finally {
+    btn.disabled = false; btn.textContent = t0; simpanLS("pj-paketdb", PAKETDB); renderPaketDb();
+    if (terhapus.length) tampilUndo(terhapus);
+  }
+});
+$("undoBtn").addEventListener("click", async () => {
+  if (!UNDO || !UNDO.length) return;
+  const daftar = UNDO, b = $("undoBtn"); b.disabled = true; b.textContent = "Memulihkan…";
+  let pulih = 0;
+  try {
+    for (let i = 0; i < daftar.length; i += 20) {
+      const chunk = daftar.slice(i, i + 20); let beres = false;
+      try {
+        const j = await panggilAman("paketSimpanBanyak", { id: "banyak", daftar: chunk.map(p => ({ id: p.id, nama: pkNama(p), plat: p.plat, data: p.data, baru: true })) });
+        beres = Number(j.jumlah) === chunk.length;
+      } catch (e) { if (!/tidak dikenal/i.test(e.message)) throw e; }
+      if (!beres) for (const p of chunk) await panggilAman("paketSimpan", { id: p.id, nama: pkNama(p), plat: p.plat, data: p.data, thumb: "" });
+      chunk.forEach(p => { PAKETDB = PAKETDB.filter(x => x.id !== p.id); PAKETDB.push({ ...p, th: 0 }); pulih++; });
+    }
+    $("undoBar").hidden = true; UNDO = null; simpanLS("pj-paketdb", PAKETDB); renderPaketDb(); toast(pulih + " paket dipulihkan.", 3500);
+  } catch (e) { toast("Gagal memulihkan setelah " + pulih + " paket: " + e.message, 5000); simpanLS("pj-paketdb", PAKETDB); renderPaketDb(); }
+  finally { b.disabled = false; b.textContent = "Urungkan"; }
+});
+
 /* ---- Duplikat banyak paket sekaligus (dari paket yang dicentang) ---- */
 let DUPM = null;
-function namaDupMassal(nama, prefix, plat, dipakai) {
+function buangKata(nama, kata) {   // hapus tiap kata/frasa (huruf besar-kecil diabaikan), lalu rapikan spasi dan tanda di ujung
+  let n = nama;
+  kata.forEach(k => { n = n.replace(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " "); });
+  n = n.replace(/\s+/g, " ").replace(/^[\s\-–|:_,]+|[\s\-–|:_,]+$/g, "").trim();
+  return n || nama;
+}
+function namaDupMassal(nama, prefix, plat, dipakai, kata) {
+  if (kata && kata.length) nama = buangKata(nama, kata);
   let base;
   if (prefix) { const sep = /[\s_\-|:.\/]$/.test(prefix) ? "" : " "; base = (prefix + sep + nama).replace(/\s+/g, " ").trim(); }
   else base = nama.replace(/\s*\((TikTok|Shopee)\)\s*$/i, "").trim() + " (" + PF[plat].nama + ")";
@@ -2213,7 +2302,8 @@ function namaDupMassal(nama, prefix, plat, dipakai) {
 }
 function rencanaDupM() {
   const awal = $("dupMAwal").value.replace(/^\s+/, ""), dipakai = new Set();
-  return DUPM.list.map(p => { const nama = namaDupMassal(pkNama(p), awal, DUPM.plat, dipakai); dipakai.add(normNama(nama)); return { p, nama }; });
+  const kata = $("dupMHapus").value.split(/[,\n]/).map(x => x.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
+  return DUPM.list.map(p => { const nama = namaDupMassal(pkNama(p), awal, DUPM.plat, dipakai, kata); dipakai.add(normNama(nama)); return { p, nama }; });
 }
 function segarDupM() {
   document.querySelectorAll("#dupMSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === DUPM.plat)));
@@ -2237,13 +2327,15 @@ function bukaDupM() {
   const asal = new Set(list.map(p => p.plat));
   DUPM = { list, plat: asal.size === 1 && asal.has("tiktok") ? "shopee" : asal.size === 1 && asal.has("shopee") ? "tiktok" : PLAT };
   $("dupMSub").textContent = list.length + " paket dipilih. Tiap paket disalin sebagai paket baru.";
-  $("dupMAwal").value = ""; segarDupM(); $("dupMOv").classList.add("show");
+  $("dupMAwal").value = ""; $("dupMHapus").value = ""; segarDupM(); $("dupMOv").classList.add("show");
   setTimeout(() => $("dupMAwal").focus(), 40);
 }
 function tutupDupM() { $("dupMOv").classList.remove("show"); DUPM = null; }
 $("pkDupBtn").addEventListener("click", bukaDupM);
 document.querySelectorAll("#dupMSeg button").forEach(b => b.addEventListener("click", () => { if (DUPM) { DUPM.plat = b.dataset.p; segarDupM(); } }));
 $("dupMAwal").addEventListener("input", () => { if (DUPM) segarDupM(); });
+$("dupMHapus").addEventListener("input", () => { if (DUPM) segarDupM(); });
+$("dupMHapus").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("dupMOk").click(); } });
 $("dupMAwal").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("dupMOk").click(); } });
 $("dupMBatal").addEventListener("click", tutupDupM);
 $("dupMOv").addEventListener("click", (e) => { if (e.target === $("dupMOv")) tutupDupM(); });

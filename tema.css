@@ -107,3 +107,10 @@ body.calc .install{background:var(--blue-bg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 body.calc .pk-main .ops{flex-wrap:wrap;justify-content:flex-end}
 body.calc .pk-main .ops button{white-space:nowrap}
+
+body.calc .pk-selbar .mini.bahaya{background:var(--err-bg);color:var(--err)}
+body.calc .pk-selbar .mini.bahaya:disabled{opacity:.5}
+.undo{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);background:#323232;color:#fff;border-radius:10px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:14px;font-size:14px;z-index:80;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.undo[hidden]{display:none}
+.undo button{border:0;background:transparent;color:#8ab4f8;font:700 14px var(--font);padding:9px 14px;border-radius:8px;cursor:pointer}
+.undo button:hover{background:rgba(255,255,255,.1)}
