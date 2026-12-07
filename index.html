@@ -3174,11 +3174,35 @@ async function kumpulList() {
   }
   return { list, hilang, tanpaTinggi };
 }
-async function buatSusunan(seed, tanpaSimpan) {
+// Barang di paket dihapus/diganti: susunan lama dipertahankan. Hanya gambar yang hilang atau berganti yang berubah.
+// Barang yang diganti menempati tempat barang lama (rata bawah-tengah); posisi barang lain tidak disentuh.
+// Kalau ada barang yang ditambah, kembalikan null supaya disusun ulang seperti biasa.
+function susunInkremental(list) {
+  const lama = SUSUN;
+  if (!lama || !Array.isArray(lama.items) || !lama.items.length) return null;
+  const kn = (t) => String(t).toLowerCase();
+  const sisa = lama.items.slice();   // barang lama yang tidak ada lagi di paket (setelah dicocokkan)
+  const cocok = list.map(l => { const k = sisa.findIndex(o => kn(o.nama) === kn(l.nama)); return k >= 0 ? sisa.splice(k, 1)[0] : null; });
+  const baruIdx = []; cocok.forEach((o, j) => { if (!o) baruIdx.push(j); });
+  if (baruIdx.length > sisa.length) return null;
+  const hasil = [];
+  cocok.forEach((o, j) => { if (o) hasil.push({ ...o, idx: j }); });
+  baruIdx.forEach((j, n) => {
+    const o = sisa[n], l = list[j];
+    const tLama = lama.list && lama.list[o.idx] ? lama.list[o.idx].tinggi : 0;
+    let nh = o.h, nw = l.cv.width * nh / l.cv.height;
+    if (tLama > 0 && l.tinggi > 0) { nh = l.tinggi * (o.h / tLama); nw = l.cv.width * nh / l.cv.height; }
+    const f = Math.min(1, o.w / nw, o.h / nh); nw *= f; nh *= f;
+    hasil.push({ idx: j, nama: l.nama, cv: l.cv, w: nw, h: nh, x: o.x + (o.w - nw) / 2, y: o.y + o.h - nh, z: o.z });
+  });
+  return hasil;
+}
+async function buatSusunan(seed, tanpaSimpan, inkremental) {
   const kunci = kunciPaket(), { list, hilang, tanpaTinggi } = await kumpulList();
   if (!list.length) { if (!tanpaSimpan) SUSUN = null; return { st: null, hilang, tanpaTinggi }; }
   const latar = await muatLatar();
-  const st = { key: kunci, seed, latar, list, items: susunOtomatis(list, seed), sel: -1 };
+  const lama = inkremental ? susunInkremental(list) : null;
+  const st = { key: kunci, seed: lama ? SUSUN.seed : seed, latar, list, items: lama || susunOtomatis(list, seed), sel: -1 };
   if (!tanpaSimpan) SUSUN = st;
   return { st, hilang, tanpaTinggi };
 }
@@ -3192,7 +3216,7 @@ async function autoSusun() {
   const tok = ++susunTok, kunci = kunciPaket();
   infoSusun("Menyusun gambar…", false);
   try {
-    const r = await buatSusunan(1, true);
+    const r = await buatSusunan(1, true, true);
     if (tok !== susunTok || pulihJalan || kunci !== kunciPaket()) return;   // isi paket berubah lagi, hasil lama dibuang
     SUSUN = r.st;
     if (SUSUN) SUSUN.latar = await muatLatar();   // latar bisa berganti selagi menyusun
@@ -3201,7 +3225,7 @@ async function autoSusun() {
 }
 async function pastikanSusunan() {
   if (SUSUN && SUSUN.key === kunciPaket()) return { st: SUSUN, hilang: [], tanpaTinggi: [] };
-  const r = await buatSusunan(1);
+  const r = await buatSusunan(1, false, true);
   tampilSusun(r);
   return r;
 }

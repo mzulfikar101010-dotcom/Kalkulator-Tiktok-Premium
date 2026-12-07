@@ -217,7 +217,7 @@ button.p.done::after{color:#b7f0c8}
 <p class="msg" id="cs"></p>
 <div id="cfg"></div>
 <input type="file" id="cfi" accept="image/*" hidden>
-<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button></div>
+<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button></div>
 <div class="bar" id="cbar" hidden><i></i></div>
 <p class="msg" id="cst" aria-live="polite"></p>
 </section>
@@ -613,7 +613,7 @@ function change(fn,text){
  fn();sync();return true;
 }
 function sync(){
- resetSaved('info','overall');
+ resetSaved('info','infopg','overall');
  const{items}=plan();
  applyPicks(items);
  if(S.mode==='even'){
@@ -1052,9 +1052,9 @@ const KV={
 };
 const canDir=typeof window.showDirectoryPicker==='function';
 /* Tiga folder terpisah: hasil convert (ZIP), keterangan saja (ZIP), dan daftar keseluruhan (PDF). Yang kosong ikut folder ZIP. */
-const DIRS={zip:null,info:null,overall:null};
-const DIR_KV={zip:'dir',info:'dir_info',overall:'dir_overall'};
-const DIR_LABEL={zip:'Simpan ZIP (hasil convert)',info:'Simpan keterangan saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+const DIRS={zip:null,info:null,infopg:null,overall:null};
+const DIR_KV={zip:'dir',info:'dir_info',infopg:'dir_infopg',overall:'dir_overall'};
+const DIR_LABEL={zip:'Simpan ZIP (hasil convert)',info:'Simpan keterangan saja (ZIP)',infopg:'Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
 async function dirReady(kind,ask){
  const h=DIRS[kind]||(kind!=='zip'?DIRS.zip:null);
  if(!h)return null;
@@ -1165,8 +1165,13 @@ function mixHtml(g,i,j,o){
  return`<div class="cprod mix"><div class="t" style="flex-basis:100%"><b>Resi campuran: ${g.prods.length} produk</b><span>${nr} resi &middot; ${nq} paket &middot; ditaruh di urutan paling akhir. Tiap pesanan dicetak dengan halaman gambar sendiri (memuat Order ID), maksimal ${MIXPP} gambar per halaman. Gambar tiap produk terisi otomatis kalau sudah ada (Gambar Etalase Paket atau picking list), dan bisa diganti manual.</span></div>`
   +g.prods.map((pr,p)=>{const k=imgKey(g,pr),im=S.imgs[k];return`<div class="mixp">${thumbHtml(i,j,p,pr,k)}<div class="t"><b style="text-transform:uppercase;font-size:13px;overflow-wrap:anywhere;display:block">${esc(pr.name)}</b>${im?`<button class="x" type="button" data-gd="${i}|${j}|${p}">Hapus gambar</button>`:''}</div></div>`;}).join('')+'</div>';
 }
+function sabunLines(o){
+ const t=sabunTot(o.gs);if(!(t.sResi>0||t.sPaket>0))return'';
+ const jr=o.gs.reduce((a,g)=>a+g.items.length,0)-t.sResi,jp=o.gs.reduce((a,g)=>a+g.qty,0)-t.sPaket;
+ return`<span>Jajan ${jp} paket ${jr} resi</span><span>Sabun ${t.sPaket} paket ${t.sResi} resi</span>`;
+}
 function cardHtml(o,i){
- return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span></div></div>
+ return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span>${sabunLines(o)}</div></div>
  <label for="pk-${i}">Nama packer</label><input type="text" class="pkx" id="pk-${i}" data-i="${i}" value="${esc(o.cfg.packer)}" placeholder="Contoh: NITA" style="text-transform:uppercase" autocomplete="off">
  <div class="cprods">${(()=>{const seen=new Set();return o.gs.map((g,j)=>{if(g.mix){if(seen.has(g.ck))return'';seen.add(g.ck);return mixHtml(g,i,j,o);}return oneHtml(g,i,j);}).join('');})()}</div>
  <div class="pact" id="pa-${i}">${actHtml(o,i)}</div></div>`;
@@ -1186,7 +1191,7 @@ function updSummary(){
  $('#cgo').hidden=done;$('#cgo').disabled=S.cbusy||noName>0;
  $('#cgo').textContent=pend===parts.length?`Convert semua (${pend} file)`:`Convert ${pend} file lagi`;
  $('#ctk').hidden=!done;$('#cda').hidden=!done;
- $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;$('#cover').disabled=S.cbusy;   /* tidak perlu convert dulu, cukup nama packer terisi */
+ $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;$('#cinfopg').hidden=false;$('#cinfopg').disabled=S.cbusy||noName>0;$('#cover').disabled=S.cbusy;   /* tidak perlu convert dulu, cukup nama packer terisi */
  $('#ctk').textContent=`Tampilkan (${parts.length} tab)`;
 }
 const cfgEl=$('#cfg');
@@ -1287,8 +1292,9 @@ function addInfoPage(out,F,W,H,I){
  const{bold,reg}=F,{rgb}=PDFLib,pg=out.addPage([W,H]),k=W/1414,sy=H/2000;
  const Y=v=>H-v*sy;
  pg.drawText('Informasi:',{x:72*k,y:Y(140),size:80*k,font:bold});
- const L=[`Packer : ${I.packer}`,`Total Resi : ${I.resi}`,`Total Paket : ${I.paket}`,'Catatan :'];
- L.forEach((t,i)=>pg.drawText(t,{x:78*k,y:Y(253+i*76),size:58*k,font:reg}));
+ const sb=I.sResi>0||I.sPaket>0;
+ const L=[`Packer : ${I.packer}`,sb?`Total Resi : ${I.resi-I.sResi} + sabun ${I.sResi}`:`Total Resi : ${I.resi}`,sb?`Total Paket : ${I.paket-I.sPaket} + sabun ${I.sPaket}`:`Total Paket : ${I.paket}`,'Catatan :'];
+ L.forEach((t,i)=>{let fs=58*k;if(sb&&(i===1||i===2))while(fs>8*k&&reg.widthOfTextAtSize(t,fs)>760*k)fs-=.5;pg.drawText(t,{x:78*k,y:Y(253+i*76),size:fs,font:reg});});
  pg.drawText(`Tgl : ${fmtTgl(I.now)}`,{x:858*k,y:Y(253),size:58*k,font:reg});
  pg.drawText(`Jam : ${fmtJam(I.now)}`,{x:858*k,y:Y(329),size:58*k,font:reg});
  for(let i=0;i<8;i++)pg.drawLine({start:{x:118*k,y:Y(628+i*149)},end:{x:1298*k,y:Y(628+i*149)},thickness:Math.max(.8,3*k),color:rgb(0,0,0),dashArray:[Math.max(3,9*k),Math.max(3,9*k)]});
@@ -1354,7 +1360,7 @@ function addTablePages(out,F,W,H,o){
 async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
  opts=opts||{};
  const{PDFDocument,StandardFonts,rgb,degrees}=PDFLib,total=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
- const now=opts.now||new Date(),fname=outName(packer,total,paket,now,opts.infoOnly?'_keterangan':'');
+ const now=opts.now||new Date(),fname=outName(packer,total,paket,now,opts.infoOnly?'_keterangan':(opts.infoPageOnly?'_informasi':''));
  const out=await PDFDocument.create();
  out.setTitle(fname.replace(/\.pdf$/i,''),{showInWindowTitleBar:true});
  const bold=await out.embedFont(StandardFonts.HelveticaBold),reg=await out.embedFont(StandardFonts.Helvetica),F={bold,reg};
@@ -1363,7 +1369,8 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
  const embed=async im=>{if(!im)return null;if(!embC.has(im))embC.set(im,im.png?await out.embedPng(im.bytes):await out.embedJpg(im.bytes));return embC.get(im);};
  const first0=(await ctxSrc(ctx,gs[0].items[0].fi)).getPage(gs[0].items[0].pi),{width:W0,height:H0}=first0.getSize();
  /* 1. Halaman Informasi, hanya satu kali di paling depan tiap packer */
- if(opts.info)addInfoPage(out,F,W0,H0,{packer:nm,resi:opts.info.resi,paket:opts.info.paket,now});
+ if(opts.info)addInfoPage(out,F,W0,H0,{packer:nm,resi:opts.info.resi,paket:opts.info.paket,sResi:opts.info.sResi||0,sPaket:opts.info.sPaket||0,now});
+ if(opts.infoPageOnly)return{bytes:await out.save(),total,paket,tight:0,nospot:0,fname};
  /* resi campuran: tabel barang per kombinasi dipasang sebelum pesanan pertama kombinasi itu */
  const combo=new Map();
  gs.forEach((g,gi)=>{if(!g.mix)return;if(!combo.has(g.ck))combo.set(g.ck,{first:gi,list:[]});combo.get(g.ck).list.push(g);});
@@ -1484,12 +1491,15 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
 
 /* ================= Convert, tampilkan, simpan ZIP ================= */
 const packerKey=o=>o.cfg.packer.trim().toUpperCase();
+/* Kelompok resi yang nama produknya memuat "sabun" (huruf besar/kecil sama saja) dihitung terpisah dari jajan */
+const isSabun=g=>/sabun/i.test((g&&g.name)||'');
+function sabunTot(gs){const s=gs.filter(isSabun);return{sResi:s.reduce((a,g)=>a+g.items.length,0),sPaket:s.reduce((a,g)=>a+g.qty,0)};}
 /* Halaman Informasi: hanya di file pertama tiap packer, isinya total semua file milik packer itu */
 function infoFor(i,now){
  const k=packerKey(S.parts[i]);
  if(S.parts.findIndex(o=>packerKey(o)===k)!==i)return null;
  const same=S.parts.filter(o=>packerKey(o)===k);
- return{resi:same.reduce((a,o)=>a+o.n,0),paket:same.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),now};
+ return Object.assign({resi:same.reduce((a,o)=>a+o.n,0),paket:same.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),now},sabunTot(same.flatMap(o=>o.gs)));
 }
 /* Daftar keseluruhan: semua packer, semua resi */
 function overallData(){
@@ -1553,8 +1563,8 @@ function makeZip(files,d){
 }
 const zipName=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}_${pad2(d.getHours())}-${pad2(d.getMinutes())}.zip`;
 /* Izin folder harus diminta di awal (selagi tombol baru diketuk), sebelum proses panjang */
-const SAVED={zip:false,info:false,overall:false};
-const SAVED_BTN={zip:'#cda',info:'#cinfo',overall:'#cover'};
+const SAVED={zip:false,info:false,infopg:false,overall:false};
+const SAVED_BTN={zip:'#cda',info:'#cinfo',infopg:'#cinfopg',overall:'#cover'};
 function setSaved(k,v){SAVED[k]=v;const b=$(SAVED_BTN[k]);if(b)b.classList.toggle('done',!!v);}
 const resetSaved=(...ks)=>(ks.length?ks:Object.keys(SAVED)).forEach(k=>setSaved(k,false));
 const sudahSimpan=(k,txt)=>!SAVED[k]||confirm(txt);
@@ -1593,7 +1603,7 @@ async function saveInfoZip(){
    const m=new Map();
    list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
    const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
-   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:{resi,paket,now},overall:null,min:CFG.minPaket,now});
+   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:Object.assign({resi,paket},sabunTot(gs)),overall:null,min:CFG.minPaket,now});
    let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
    files.push({name,bytes:r.bytes});
    await sleep(0);
@@ -1605,6 +1615,36 @@ async function saveInfoZip(){
  freeCtx(ctx);S.cbusy=false;updSummary();
 }
 $('#cinfo').onclick=saveInfoZip;
+/* Simpan halaman Informasi saja: 1 PDF (1 halaman) per packer, dimasukkan 1 zip. Tidak perlu convert dulu, folder tujuan sendiri. */
+async function saveInfoPageZip(){
+ if(S.cbusy||!S.parts.length)return;
+ const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
+ if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
+ if(!sudahSimpan('infopg','Halaman informasi ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
+ const dir=await dirReady('infopg',true);
+ S.cbusy=true;updSummary();
+ const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
+ try{
+  const by=new Map();
+  S.parts.forEach(o=>{const k=packerKey(o);if(!by.has(k))by.set(k,[]);by.get(k).push(o);});
+  const files=[],used=new Set();let n=0;
+  for(const[packer,list]of by){
+   msg('#cst',`Membuat halaman informasi ${++n} dari ${by.size} (${packer})...`);
+   const m=new Map();
+   list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
+   const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
+   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoPageOnly:true,info:Object.assign({resi,paket},sabunTot(gs)),overall:null,min:CFG.minPaket,now});
+   let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
+   files.push({name,bytes:r.bytes});
+   await sleep(0);
+  }
+  const d=new Date(),zn=zipName(d).replace(/\.zip$/i,'_informasi.zip'),r=await deliver(zn,makeZip(files,d),dir);
+  msg('#cst',`Halaman informasi ${files.length} packer disimpan di ${zn}`+(r.folder?` (folder "${r.folder}")`:'')+`: ${files.map(f=>f.name).join(', ')}.`);
+  setSaved('infopg',true);
+ }catch(e){console.error(e);msg('#cst','Gagal menyimpan halaman informasi: '+((e&&e.message)||e),1);}
+ freeCtx(ctx);S.cbusy=false;updSummary();
+}
+$('#cinfopg').onclick=saveInfoPageZip;
 /* Daftar Pengambilan Barang Keseluruhan: PDF terpisah untuk kamu (semua packer, semua resi) */
 async function saveOverall(){
  if(!S.parts.length)return;
