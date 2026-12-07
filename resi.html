@@ -143,6 +143,10 @@ a.dlb:hover{background:var(--acc-soft)}
 .lockc input{text-align:center;letter-spacing:.08em}.lockc button{width:100%;margin-top:12px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translate(-50%,20px);opacity:0;background:#323232;color:#fff;padding:12px 18px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;max-width:90%;text-align:center;z-index:70}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+button.done::after,a.dlb.ck::after{content:"\2713";margin-left:8px;color:var(--ok);font-weight:800}
+button.p.done::after{color:#b7f0c8}
+.dirrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line-2);flex-wrap:wrap}
+.dirrow .dtx{flex:1;min-width:180px}.dirrow .dtx b{display:block;font-size:13.5px}.dirrow .dtx span{color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="tema.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -247,10 +251,8 @@ a.dlb:hover{background:var(--acc-soft)}
 <!-- Pengaturan -->
 <div class="ov mid" id="setov"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sett">
  <h3 id="sett">Pengaturan</h3>
- <div class="setrow"><h4>Folder simpan ZIP</h4>
-  <div class="sub" style="margin:0 0 8px" id="dirnote"></div>
-  <div class="msg" style="margin:0 0 10px;color:var(--ink);font-weight:600" id="dirname"></div>
-  <div class="acts"><button type="button" id="dirpick">Pilih folder…</button><button type="button" class="x" id="dirclr" hidden>Hapus pilihan</button></div></div>
+ <div class="setrow"><h4>Folder penyimpanan</h4>
+  <div class="sub" style="margin:0 0 8px" id="dirnote"></div><div id="dirrows"></div></div>
  <div class="setrow"><h4>Halaman rincian barang</h4>
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
@@ -600,7 +602,7 @@ function pickProp(items,taken,n){
  return arr.flatMap((x,k)=>x.slice(0,q[k])).sort((x,y)=>x-y);
 }
 const mkPart=items=>({items,gs:groupItems(items),n:items.length,range:range(items),cfg:{packer:'',res:null}});
-function invalidate(o){o.cfg.hist=null;if(o.cfg.res){URL.revokeObjectURL(o.cfg.res.url);o.cfg.res=null;}}
+function invalidate(o){resetSaved('zip');o.cfg.opened=o.cfg.dl=false;o.cfg.hist=null;if(o.cfg.res){URL.revokeObjectURL(o.cfg.res.url);o.cfg.res=null;}}
 const touched=()=>S.parts.some(o=>o.cfg.packer.trim()||o.cfg.res);
 const locked=()=>S.mode==='manual'&&S.parts.length>0;
 
@@ -611,6 +613,7 @@ function change(fn,text){
  fn();sync();return true;
 }
 function sync(){
+ resetSaved('info','overall');
  const{items}=plan();
  applyPicks(items);
  if(S.mode==='even'){
@@ -1048,19 +1051,25 @@ const KV={
  del(k){return new Promise(res=>{try{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>res(true);t.onerror=t.onabort=()=>res(false);}catch(e){res(false);}});}
 };
 const canDir=typeof window.showDirectoryPicker==='function';
-let DIR=null;
-async function dirReady(ask){
- if(!DIR)return null;
+/* Tiga folder terpisah: hasil convert (ZIP), keterangan saja (ZIP), dan daftar keseluruhan (PDF). Yang kosong ikut folder ZIP. */
+const DIRS={zip:null,info:null,overall:null};
+const DIR_KV={zip:'dir',info:'dir_info',overall:'dir_overall'};
+const DIR_LABEL={zip:'Simpan ZIP (hasil convert)',info:'Simpan keterangan saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+async function dirReady(kind,ask){
+ const h=DIRS[kind]||(kind!=='zip'?DIRS.zip:null);
+ if(!h)return null;
  try{
-  let p=await DIR.queryPermission({mode:'readwrite'});
-  if(p==='prompt'&&ask)p=await DIR.requestPermission({mode:'readwrite'});
-  return p==='granted'?DIR:null;
+  let p=await h.queryPermission({mode:'readwrite'});
+  if(p==='prompt'&&ask)p=await h.requestPermission({mode:'readwrite'});
+  return p==='granted'?h:null;
  }catch(e){return null;}
+}
+function renderDirs(){
+ $('#dirrows').innerHTML=Object.keys(DIR_LABEL).map(k=>`<div class="dirrow"><div class="dtx"><b>${DIR_LABEL[k]}</b><span>${DIRS[k]?'Folder: '+esc(DIRS[k].name):(k==='zip'?'Belum dipilih (masuk ke folder Download browser)':'Belum dipilih (ikut folder ZIP)')}</span></div><div class="acts" style="margin:0"><button type="button" data-dp="${k}" ${canDir?'':'disabled'}>${DIRS[k]?'Ganti':'Pilih folder…'}</button>${DIRS[k]?`<button type="button" class="x" data-dc="${k}">Hapus</button>`:''}</div></div>`).join('');
 }
 function renderSet(){
  $('#setmin').value=CFG.minPaket;
- $('#dirname').textContent=DIR?DIR.name:'Belum dipilih (file masuk ke folder Download browser)';
- $('#dirpick').disabled=!canDir;$('#dirclr').hidden=!DIR;
+ renderDirs();
  $('#dirnote').textContent=canDir?'Browser tidak memberi tahu alamat lengkap folder, hanya namanya. Folder bisa di mana saja, termasuk flashdisk atau folder Google Drive/OneDrive di PC.':'Browser ini tidak mendukung pilih folder. Pakai Chrome atau Edge di PC. Untuk sementara file masuk ke folder Download.';
  updDb();
 }
@@ -1068,13 +1077,16 @@ $('#setbtn').onclick=()=>{renderSet();$('#setov').classList.add('show');};
 $('#setclose').onclick=()=>$('#setov').classList.remove('show');
 $('#setov').addEventListener('click',e=>{if(e.target===$('#setov'))$('#setov').classList.remove('show');});
 $('#setmin').onchange=e=>{const n=Math.max(1,Math.min(999,Math.round(+e.target.value)||7));CFG.minPaket=n;saveCfg();e.target.value=n;S.parts.forEach(invalidate);render();};
-$('#dirpick').onclick=async()=>{
- try{
-  const h=await window.showDirectoryPicker({id:'paketjajan-zip',mode:'readwrite'});
-  DIR=h;await KV.put('dir',h);renderSet();toast('Folder simpan dipilih: '+h.name);
- }catch(e){if(e&&e.name!=='AbortError')toast('Folder tidak bisa dipilih: '+(e.message||e));}
-};
-$('#dirclr').onclick=async()=>{DIR=null;await KV.del('dir');renderSet();};
+$('#dirrows').addEventListener('click',async e=>{
+ const pk=e.target.closest('[data-dp]'),cl=e.target.closest('[data-dc]');
+ if(pk){
+  const k=pk.dataset.dp;
+  try{
+   const h=await window.showDirectoryPicker({id:'paketjajan-'+k,mode:'readwrite'});
+   DIRS[k]=h;await KV.put(DIR_KV[k],h);renderDirs();toast('Folder dipilih: '+h.name);
+  }catch(err){if(err&&err.name!=='AbortError')toast('Folder tidak bisa dipilih: '+(err.message||err));}
+ }else if(cl){const k=cl.dataset.dc;DIRS[k]=null;await KV.del(DIR_KV[k]);renderDirs();}
+});
 $('#setdbref').onclick=()=>refreshDb(false);
 /* Simpan blob: ke folder pilihan kalau ada izin, kalau tidak jatuh ke download biasa */
 async function deliver(name,blob,dir){
@@ -1123,13 +1135,21 @@ document.addEventListener('click',e=>{
 function actHtml(o,i){
  const r=o.cfg.res;
  if(!r)return'<span class="msg" style="margin:0">Belum di-convert</span>';
- return`<span class="ok">Siap: ${esc(r.name)}</span><a class="dlb" href="${r.url}" download="${esc(r.name)}">Download</a><a class="dlb" href="${r.url}" target="_blank" rel="noopener">Buka</a>`
+ return`<span class="ok">Siap: ${esc(r.name)}</span><a class="dlb${o.cfg.dl?' ck':''}" data-act="dl" data-i="${i}" href="${r.url}" download="${esc(r.name)}">Download</a><a class="dlb${o.cfg.opened?' ck':''}" data-act="open" data-i="${i}" href="${r.url}" target="_blank" rel="noopener">Buka</a>`
   +(r.tight||r.nospot?`<span class="msg w" style="margin:0">${r.tight?r.tight+' resi ruang bawahnya sempit. ':''}${r.nospot?r.nospot+' resi tanpa ruang kotak Qty.':''}</span>`:'');
 }
+/* tanda centang: sudah dibuka / sudah diunduh. Mengulang akan ditanyakan dulu supaya tidak dobel. */
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[data-act]');if(!a)return;
+ const o=S.parts[+a.dataset.i];if(!o||!o.cfg.res)return;
+ const dl=a.dataset.act==='dl',flag=dl?'dl':'opened';
+ if(o.cfg[flag]&&!confirm(dl?'File ini sudah pernah diunduh. Unduh lagi?':'File ini sudah pernah dibuka. Buka lagi?')){e.preventDefault();return;}
+ o.cfg[flag]=true;a.classList.add('ck');
+});
 function refreshAct(o,i){if(S.parts[i]!==o)return;const pa=$('#pa-'+i);if(pa)pa.innerHTML=actHtml(o,i);}
 
-const NOTES=[{re:/khong\s*guan/i,lines:['KHONG GUAN','JANGAN LUPA','DI BUBBLE']}];
-const noteFor=names=>NOTES.find(n=>names.some(x=>n.re.test(x)))||null;
+const NOTES=[{re:/khong\s*guan/i,not:/top\s*ekonomi/i,lines:['KHONG GUAN','JANGAN LUPA','DI BUBBLE']}];   /* "KHONG GUAN TOP EKONOMIS" dikecualikan: tidak perlu catatan bubble */
+const noteFor=names=>NOTES.find(n=>names.some(x=>n.re.test(x)&&!(n.not&&n.not.test(x))))||null;
 const MIXPP=2;   /* maksimal gambar produk per halaman info resi campuran; kalau lebih, lanjut ke halaman berikutnya */
 const imgKey=(g,pr)=>g.mix?g.ck+'#'+pr.key:pr.key;
 function thumbHtml(i,j,p,pr,key){
@@ -1484,6 +1504,7 @@ async function convertAll(){
  if(!pend.length)return;
  const miss=missingList().filter(x=>x.st==='none'||x.st==='kosong');
  if(miss.length&&!confirm(`${miss.length} paket belum ada (atau belum terisi) di database, jadi halaman rincian barangnya tidak bisa dibuat dan tidak masuk daftar keseluruhan.\n\nLanjut convert tanpa itu? Pilih Batal untuk melengkapi dulu.`))return;
+ resetSaved('zip');
  S.cbusy=true;updSummary();
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
  try{
@@ -1503,7 +1524,10 @@ async function convertAll(){
 $('#cgo').onclick=convertAll;
 $('#ctk').onclick=()=>{
  const rs=S.parts.filter(o=>o.cfg.res);let n=0;
- rs.forEach(o=>{if(window.open(o.cfg.res.url,'_blank'))n++;});
+ const sudah=rs.filter(o=>o.cfg.opened).length;
+ if(sudah&&!confirm(`${sudah} dari ${rs.length} file sudah pernah dibuka. Buka semuanya lagi?`))return;
+ rs.forEach(o=>{if(window.open(o.cfg.res.url,'_blank')){n++;o.cfg.opened=true;}});
+ S.parts.forEach((o,i)=>{if(o.cfg.res)refreshAct(o,i);});
  msg('#cst',n===rs.length?`${n} file dibuka di tab baru.`:`Hanya ${n} dari ${rs.length} tab yang terbuka karena pop-up diblokir. Klik ikon pop-up diblokir di address bar, pilih Izinkan, lalu tekan Tampilkan lagi. Atau pakai tombol Buka di tiap file.`,n<rs.length);
 };
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
@@ -1529,9 +1553,15 @@ function makeZip(files,d){
 }
 const zipName=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}_${pad2(d.getHours())}-${pad2(d.getMinutes())}.zip`;
 /* Izin folder harus diminta di awal (selagi tombol baru diketuk), sebelum proses panjang */
+const SAVED={zip:false,info:false,overall:false};
+const SAVED_BTN={zip:'#cda',info:'#cinfo',overall:'#cover'};
+function setSaved(k,v){SAVED[k]=v;const b=$(SAVED_BTN[k]);if(b)b.classList.toggle('done',!!v);}
+const resetSaved=(...ks)=>(ks.length?ks:Object.keys(SAVED)).forEach(k=>setSaved(k,false));
+const sudahSimpan=(k,txt)=>!SAVED[k]||confirm(txt);
 async function saveAll(list){
  if(!list.length)return;
- const dir=await dirReady(true);
+ if(!sudahSimpan('zip','File ZIP ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
+ const dir=await dirReady('zip',true);
  try{
   msg('#cst','Membuat file zip...');
   const files=[];
@@ -1541,7 +1571,8 @@ async function saveAll(list){
    await sleep(0);
   }
   const d=new Date(),zn=zipName(d),r=await deliver(zn,makeZip(files,d),dir);
-  msg('#cst',`${list.length} file dimasukkan ke ${zn}`+(r.folder?` dan disimpan di folder "${r.folder}".`:(DIR?' (izin folder tidak diberikan, jadi masuk ke Download).':'.')));
+  msg('#cst',`${list.length} file dimasukkan ke ${zn}`+(r.folder?` dan disimpan di folder "${r.folder}".`:(DIRS.zip?' (izin folder tidak diberikan, jadi masuk ke Download).':'.')));
+  setSaved('zip',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat zip: '+((e&&e.message)||e),1);}
 }
 /* Simpan halaman keterangan saja: 1 PDF per packer (file milik packer yang sama digabung; produk yang sama dijumlahkan), 1 zip. Tidak perlu convert dulu. */
@@ -1549,7 +1580,8 @@ async function saveInfoZip(){
  if(S.cbusy||!S.parts.length)return;
  const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
- const dir=await dirReady(true);
+ if(!sudahSimpan('info','Halaman keterangan ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
+ const dir=await dirReady('info',true);
  S.cbusy=true;updSummary();
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
  try{
@@ -1568,6 +1600,7 @@ async function saveInfoZip(){
   }
   const d=new Date(),zn=zipName(d),r=await deliver(zn,makeZip(files,d),dir);
   msg('#cst',`Halaman keterangan ${files.length} packer disimpan di ${zn}`+(r.folder?` (folder "${r.folder}")`:'')+`: ${files.map(f=>f.name).join(', ')}.`);
+  setSaved('info',true);
  }catch(e){console.error(e);msg('#cst','Gagal menyimpan halaman keterangan: '+((e&&e.message)||e),1);}
  freeCtx(ctx);S.cbusy=false;updSummary();
 }
@@ -1578,7 +1611,8 @@ async function saveOverall(){
  if(DB.state==='loading'){msg('#cst','Database masih dimuat, coba lagi sebentar lagi.',1);return;}
  const nd=needsOf(S.parts.flatMap(o=>o.gs)),rows=tableRows(nd.rows);
  if(!rows.length){msg('#cst','Belum ada barang yang bisa dihitung. Pastikan paket di resi sudah ada di database.',1);return;}
- const dir=await dirReady(true);
+if(!sudahSimpan('overall','Daftar pengambilan keseluruhan ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
+ const dir=await dirReady('overall',true);
  try{
   const{PDFDocument,StandardFonts}=PDFLib,out=await PDFDocument.create(),now=new Date();
   const F={bold:await out.embedFont(StandardFonts.HelveticaBold),reg:await out.embedFont(StandardFonts.Helvetica)};
@@ -1588,6 +1622,7 @@ async function saveOverall(){
   const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
   const r=await deliver(name,new Blob([await out.save()],{type:'application/pdf'}),dir);
   msg('#cst',`Daftar keseluruhan (${rows.length} barang) disimpan sebagai ${name}`+(r.folder?` di folder "${r.folder}".`:'.'));
+  setSaved('overall',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat daftar keseluruhan: '+((e&&e.message)||e),1);}
 }
 $('#cover').onclick=saveOverall;
@@ -1712,7 +1747,7 @@ if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("l
 
 /* ================= Mulai ================= */
 (async function boot(){
- await KV.open();DIR=await KV.get('dir');
+ await KV.open();for(const k of Object.keys(DIRS))DIRS[k]=await KV.get(DIR_KV[k]);
  updDb();
  if(!CONN.url||!CONN.kunci)showLock(CONN.url?'':'Alamat Apps Script belum diisi.');
  else refreshDb(true);
