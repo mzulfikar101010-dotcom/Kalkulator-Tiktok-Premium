@@ -191,6 +191,7 @@ a.dlb:hover{background:var(--acc-soft)}
 <section class="cardx">
 <h2><span class="n">3</span>Bagi jadi berapa file?</h2>
 <div class="tabs" role="tablist" style="margin-top:12px"><button role="tab" data-mode="even" aria-selected="true">Bagi rata</button><button role="tab" data-mode="manual" aria-selected="false">Tentukan sendiri</button></div>
+<p class="sub" id="modeNote"></p>
 <div id="me">
 <div class="stepper"><button type="button" id="mn" aria-label="Kurangi jumlah file">&minus;</button><input type="number" id="np" min="1" value="1" inputmode="numeric" aria-label="Jumlah file hasil"><button type="button" id="pls" aria-label="Tambah jumlah file">+</button><span>file</span></div>
 <p class="msg" id="sm"></p>
@@ -279,7 +280,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const OK=/[^\x20-\x7E\u00A0-\u00FF]/g;
 const coll=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const UNREAD='(produk tidak terbaca)';
-const S={files:[],uid:0,drop:new Set(),dedup:false,mode:'even',n:1,pos:0,parts:[],agg:[],imgs:{},pickFiles:[],pickMap:new Map(),noAuto:new Set(),foot:{bytes:null,w:1000,h:200,url:null},busy:false,cbusy:false,tgt:null};
+const S={files:[],uid:0,drop:new Set(),dedup:false,mode:'even',n:1,pos:0,taken:new Set(),parts:[],agg:[],imgs:{},pickFiles:[],pickMap:new Map(),noAuto:new Set(),foot:{bytes:null,w:1000,h:200,url:null},busy:false,cbusy:false,tgt:null};
 const msg=(sel,t,w)=>{const e=$(sel);e.hidden=!t;e.textContent=t||'';e.classList.toggle('w',!!w);};
 
 /* ================= Baca teks resi ================= */
@@ -571,10 +572,32 @@ function range(items){
  const a=label(items[0]),b=label(items[items.length-1]);
  return a===b?a:a+' \u2192 '+b;
 }
+/* Bagi rata: SETIAP produk dibagi rata ke semua file (bukan diurutkan lalu dipotong), supaya tidak ada packer yang
+   hanya kebagian satu jenis paket. Sisa pembagian (misal 10 resi ke 4 file = 3,3,2,2) diberikan ke file yang total resinya
+   paling sedikit, jadi total tiap file selisih paling banyak 1 resi. */
 function splitEven(items,n){
- const P=Math.max(1,Math.min(n,items.length)),base=Math.floor(items.length/P),rem=items.length%P,out=[];
- let i=0;for(let k=0;k<P;k++){const c=base+(k<rem?1:0);out.push(items.slice(i,i+c));i+=c;}
- return items.length?out:[];
+ if(!items.length)return[];
+ const P=Math.max(1,Math.min(n,items.length)),groups=new Map(),parts=Array.from({length:P},()=>[]);
+ items.forEach((it,i)=>{const a=groups.get(it.ck);if(a)a.push(i);else groups.set(it.ck,[i]);});
+ groups.forEach(idx=>{
+  const order=parts.map((_,k)=>k).sort((a,b)=>parts[a].length-parts[b].length||a-b);
+  idx.forEach((i,j)=>parts[order[j%P]].push(i));
+ });
+ return parts.map(a=>a.sort((x,y)=>x-y).map(i=>items[i]));
+}
+/* Tentukan sendiri: tiap kali mengambil N resi, N itu dibagi ke semua produk yang masih tersisa sesuai proporsinya
+   (produk yang resinya banyak dapat jatah banyak, yang sedikit dapat sedikit). Hasil bulat dihitung dengan sisa terbesar,
+   jadi jumlahnya selalu pas N. */
+function pickProp(items,taken,n){
+ const g=new Map();
+ items.forEach((it,i)=>{if(taken.has(i))return;const a=g.get(it.ck);if(a)a.push(i);else g.set(it.ck,[i]);});
+ const arr=[...g.values()],R=arr.reduce((a,x)=>a+x.length,0);
+ if(n>=R)return arr.flat().sort((x,y)=>x-y);
+ const q=arr.map(x=>Math.floor(n*x.length/R)),fr=arr.map((x,k)=>({k,f:(n*x.length)%R,len:x.length}));
+ let left=n-q.reduce((a,b)=>a+b,0);
+ fr.sort((a,b)=>b.f-a.f||b.len-a.len||a.k-b.k);
+ for(let i=0;left>0&&i<fr.length*2;i++){const k=fr[i%fr.length].k;if(q[k]<arr[k].length){q[k]++;left--;}}
+ return arr.flatMap((x,k)=>x.slice(0,q[k])).sort((x,y)=>x-y);
 }
 const mkPart=items=>({items,gs:groupItems(items),n:items.length,range:range(items),cfg:{packer:'',res:null}});
 function invalidate(o){o.cfg.hist=null;if(o.cfg.res){URL.revokeObjectURL(o.cfg.res.url);o.cfg.res=null;}}
@@ -652,7 +675,7 @@ function render(){
   const pkn=S.pickFiles.reduce((a,f)=>a+f.items.length,0);
   msg('#pm',has?`${S.files.length} file resi, ${S.files.reduce((a,f)=>a+f.pages.length,0)} resi.`+(pkn?` Gambar produk dari picking list: ${pkn}.`:'')+(locked()?' Upload resi dan perubahan dikunci selama pembagian berjalan.':''):(pkn?`Picking list dibaca (${pkn} gambar produk). Sekarang upload file resinya.`:''));
  }
- if(!has){S.parts=[];S.pos=0;S.agg=[];renderCfg();return;}
+ if(!has){S.parts=[];S.pos=0;S.taken=new Set();S.agg=[];renderCfg();return;}
  /* produk */
  const map=new Map();
  items.forEach(it=>{if(!map.has(it.ck))map.set(it.ck,{key:it.ck,name:it.gname,mix:it.mix,prods:it.prods,type:it.type,count:0,qty:0});const g=map.get(it.ck);g.count++;g.qty+=it.qty;});
@@ -664,7 +687,7 @@ function render(){
  $('#dd').hidden=!pl.dup;$('#dc').checked=S.dedup;$('#dt').textContent=`${pl.dup} resi dobel terdeteksi (Order ID dan nomor resi sama). Buang yang dobel.`;
  /* pembagian */
  document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.mode===S.mode));b.disabled=locked()&&b.dataset.mode!==S.mode;});
- $('#me').hidden=S.mode!=='even';$('#mm').hidden=S.mode!=='manual';
+ $('#me').hidden=S.mode!=='even';$('#mm').hidden=S.mode!=='manual';$('#modeNote').textContent=S.mode==='even'?'Setiap produk dibagi rata ke semua file, jadi tiap packer mendapat campuran produk yang sama dan jumlah resinya setara (selisih paling banyak 1).':'Isi jumlah resi untuk satu file. Resi itu diambil dari semua produk yang masih tersisa sesuai proporsinya, jadi tiap file tetap campuran yang adil. Ulangi sampai sisa 0.';
  if(S.mode==='even'){
   $('#np').value=S.n;$('#np').max=total;
   const sizes=[...new Set(S.parts.map(p=>p.n))].sort((a,b)=>b-a);
@@ -684,9 +707,9 @@ function updTr(){
  const{items}=plan(),rest=items.length-S.pos,v=$('#tn').value.trim(),n=Math.floor(Number(v)),e=$('#tr');
  e.className='msg';
  if(rest<=0){e.textContent=items.length?'Semua resi sudah diambil.':'Belum ada resi.';return;}
- if(!v){e.textContent=`Resi berikutnya mulai dari ${label(items[S.pos])}.`;return;}
+ if(!v){const kinds=new Set(items.filter((_,i)=>!S.taken.has(i)).map(it=>it.ck)).size;e.textContent=`Sisa ${rest} resi dari ${kinds} produk. Tiap file diambil merata dari semua produk yang tersisa.`;return;}
  if(!(n>=1)||n>rest){e.className='msg w';e.textContent=`Isi angka antara 1 dan ${rest}.`;return;}
- e.textContent=`Akan mengambil ${n} resi: ${range(items.slice(S.pos,S.pos+n))}`;
+ const pk=pickProp(items,S.taken,n),per=new Map();pk.forEach(i=>per.set(items[i].ck,(per.get(items[i].ck)||0)+1));const v2=[...per.values()],lo=Math.min(...v2),hi=Math.max(...v2);e.textContent=`Akan mengambil ${n} resi dari ${per.size} produk, masing-masing ${lo===hi?lo:lo+' sampai '+hi} resi.`;
 }
 
 /* ===== produk: hapus / kembalikan / dobel ===== */
@@ -708,7 +731,7 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
  if(b.dataset.mode===S.mode||locked())return;
  if(touched()&&!confirm('Pindah cara membagi akan menghapus nama packer dan hasil convert. Lanjutkan?'))return;
  S.parts.forEach(invalidate);
- S.mode=b.dataset.mode;S.pos=0;S.parts=[];sync();
+ S.mode=b.dataset.mode;S.pos=0;S.taken=new Set();S.parts=[];sync();
 });
 
 /* ===== tentukan sendiri ===== */
@@ -717,7 +740,7 @@ function take(n){
  const{items}=plan(),rest=items.length-S.pos;
  n=Math.floor(Number(n));
  if(!(n>=1)||n>rest){updTr();$('#tn').focus();return;}
- S.parts.push(mkPart(items.slice(S.pos,S.pos+n)));S.pos+=n;
+ const idx=pickProp(items,S.taken,n);S.parts.push(mkPart(idx.map(i=>items[i])));idx.forEach(i=>S.taken.add(i));S.pos=S.taken.size;
  $('#tn').value='';render();
  const sec=$('#s4');if(sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
@@ -727,7 +750,7 @@ $('#tn').addEventListener('input',updTr);
 $('#tall').onclick=()=>{const rest=plan().items.length-S.pos;if(rest>0)take(rest);};
 $('#tre').onclick=()=>{
  if(touched()&&!confirm('Ulangi pembagian menghapus semua file hasil bagi beserta nama packer dan hasil convert. Lanjutkan?'))return;
- S.parts.forEach(invalidate);S.parts=[];S.pos=0;$('#tn').value='';sync();
+ S.parts.forEach(invalidate);S.parts=[];S.pos=0;S.taken=new Set();$('#tn').value='';sync();
 };
 
 /* ================= Gambar footer & produk ================= */
@@ -1575,7 +1598,7 @@ $('#reset').onclick=()=>{
  if(touched()&&!confirm('Mulai ulang menghapus semua file dan hasil. Pastikan file yang kamu perlukan sudah di-download. Lanjutkan?'))return;
  S.parts.forEach(invalidate);
  Object.values(S.imgs).forEach(im=>{if(im.srcId!=='var')URL.revokeObjectURL(im.url);});   /* gambar etalase paket tersimpan permanen, jangan dicabut */
- S.files=[];S.drop.clear();S.dedup=false;S.mode='even';S.n=1;S.pos=0;S.parts=[];S.imgs={};S.pickFiles=[];S.pickMap=new Map();S.noAuto=new Set();S.agg=[];S.busy=false;S.cbusy=false;
+ S.files=[];S.drop.clear();S.dedup=false;S.mode='even';S.n=1;S.pos=0;S.taken=new Set();S.parts=[];S.imgs={};S.pickFiles=[];S.pickMap=new Map();S.noAuto=new Set();S.agg=[];S.busy=false;S.cbusy=false;
  $('#tn').value='';$('#cst').hidden=true;$('#cbar').hidden=true;$('#missbar').hidden=true;
  render();window.scrollTo({top:0});
 };
