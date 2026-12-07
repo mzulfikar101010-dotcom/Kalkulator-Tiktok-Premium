@@ -3174,9 +3174,9 @@ async function kumpulList() {
   }
   return { list, hilang, tanpaTinggi };
 }
-// Barang di paket dihapus/diganti: susunan lama dipertahankan. Hanya gambar yang hilang atau berganti yang berubah.
-// Barang yang diganti menempati tempat barang lama (rata bawah-tengah); posisi barang lain tidak disentuh.
-// Kalau ada barang yang ditambah, kembalikan null supaya disusun ulang seperti biasa.
+// Barang di paket dihapus/diganti/ditambah: susunan lama dipertahankan. Hanya gambar yang hilang, berganti, atau baru yang berubah.
+// Barang yang diganti menempati tempat barang lama (rata bawah-tengah). Barang baru ditaruh di tempat kosong yang tertopang
+// (di atas tumpukan, dekat tengah); posisi barang lain tidak pernah disentuh. Kalau tidak ada tempat, null (susun ulang biasa).
 function susunInkremental(list) {
   const lama = SUSUN;
   if (!lama || !Array.isArray(lama.items) || !lama.items.length) return null;
@@ -3184,10 +3184,13 @@ function susunInkremental(list) {
   const sisa = lama.items.slice();   // barang lama yang tidak ada lagi di paket (setelah dicocokkan)
   const cocok = list.map(l => { const k = sisa.findIndex(o => kn(o.nama) === kn(l.nama)); return k >= 0 ? sisa.splice(k, 1)[0] : null; });
   const baruIdx = []; cocok.forEach((o, j) => { if (!o) baruIdx.push(j); });
-  if (baruIdx.length > sisa.length) return null;
   const hasil = [];
   cocok.forEach((o, j) => { if (o) hasil.push({ ...o, idx: j }); });
-  baruIdx.forEach((j, n) => {
+  // skala piksel per cm dari barang yang tetap ada
+  const ks = cocok.map((o) => { if (!o) return 0; const t = lama.list && lama.list[o.idx] ? lama.list[o.idx].tinggi : 0; return t > 0 ? o.h / t : 0; }).filter(v => v > 0).sort((a, b) => a - b);
+  const kTengah = ks.length ? ks[Math.floor(ks.length / 2)] : 0;
+  const ganti = baruIdx.slice(0, sisa.length), tambah = baruIdx.slice(sisa.length);
+  ganti.forEach((j, n) => {
     const o = sisa[n], l = list[j];
     const tLama = lama.list && lama.list[o.idx] ? lama.list[o.idx].tinggi : 0;
     let nh = o.h, nw = l.cv.width * nh / l.cv.height;
@@ -3195,6 +3198,33 @@ function susunInkremental(list) {
     const f = Math.min(1, o.w / nw, o.h / nh); nw *= f; nh *= f;
     hasil.push({ idx: j, nama: l.nama, cv: l.cv, w: nw, h: nh, x: o.x + (o.w - nw) / 2, y: o.y + o.h - nh, z: o.z });
   });
+  if (tambah.length) {
+    const S = UKURAN_GAMBAR, m = S * MARGIN;
+    const dasar = Math.max(...hasil.map(o => o.y + o.h));
+    let zMax = Math.max(...hasil.map(o => o.z));
+    const sky = new Float64Array(S + 1).fill(dasar);
+    hasil.forEach(o => { for (let x = Math.max(0, Math.floor(o.x)); x <= Math.min(S, Math.ceil(o.x + o.w)); x++) if (o.y < sky[x]) sky[x] = o.y; });
+    const rataH = hasil.reduce((a, o) => a + o.h, 0) / hasil.length;
+    for (const j of tambah) {
+      const l = list[j];
+      let nh = kTengah > 0 && l.tinggi > 0 ? l.tinggi * kTengah : rataH;
+      let best = null;
+      for (let f = 1; f >= 0.45 && !best; f -= 0.1) {
+        const h = nh * f, w = l.cv.width * h / l.cv.height;
+        if (w > S - 2 * m) continue;
+        for (let x = Math.ceil(m); x <= S - m - w; x += 3) {
+          let top = Infinity; for (let k = Math.floor(x); k <= Math.ceil(x + w); k++) if (sky[k] < top) top = sky[k];
+          let sup = 0, tot = 0; for (let k = Math.floor(x); k <= Math.ceil(x + w); k++) { tot++; if (sky[k] <= top + 6) sup++; }
+          if (sup / tot < 0.6 || top - h < m) continue;
+          const key = -top * 1000 + Math.abs(x + w / 2 - S / 2);
+          if (!best || key < best.key) best = { key, x, y: top - h, w, h };
+        }
+      }
+      if (!best) return null;
+      hasil.push({ idx: j, nama: l.nama, cv: l.cv, w: best.w, h: best.h, x: best.x, y: best.y, z: ++zMax });
+      for (let x = Math.max(0, Math.floor(best.x)); x <= Math.min(S, Math.ceil(best.x + best.w)); x++) if (best.y < sky[x]) sky[x] = best.y;
+    }
+  }
   return hasil;
 }
 async function buatSusunan(seed, tanpaSimpan, inkremental) {
