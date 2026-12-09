@@ -1066,7 +1066,7 @@ const canDir=typeof window.showDirectoryPicker==='function';
 /* Tiga folder terpisah: hasil convert (ZIP), keterangan saja (ZIP), dan daftar keseluruhan (PDF). Yang kosong ikut folder ZIP. */
 const DIRS={zip:null,info:null,infopg:null,overall:null};
 const DIR_KV={zip:'dir',info:'dir_info',infopg:'dir_infopg',overall:'dir_overall'};
-const DIR_LABEL={zip:'Hasil convert (PDF otomatis tersimpan di sini) dan Simpan ZIP',info:'Simpan keterangan saja (ZIP)',infopg:'Halaman informasi (JPG otomatis saat convert) dan Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+const DIR_LABEL={zip:'Hasil convert (ZIP otomatis saat convert) dan Simpan ZIP',info:'Simpan keterangan saja (ZIP)',infopg:'Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
 async function dirReady(kind,ask){
  const h=DIRS[kind]||(kind!=='zip'?DIRS.zip:null);
  if(!h)return null;
@@ -1102,26 +1102,15 @@ $('#dirrows').addEventListener('click',async e=>{
 });
 $('#setdbref').onclick=()=>refreshDb(false);
 /* Simpan blob: ke folder pilihan kalau ada izin, kalau tidak jatuh ke download biasa */
-/* Simpan banyak file sekaligus. Kalau folder pilihan bisa dipakai: buat folder tanggal dan jam (dd-mm-yyyy_jj-mm) di dalamnya lalu masukkan semua file ke situ.
-   Kalau tidak bisa (belum pilih folder, izin ditolak, browser tidak mendukung, atau gagal menulis): kembali ke cara awal, download 1 file ZIP
-   (opt.single: kalau cuma 1 file, download file itu langsung). files: [{name,bytes:Uint8Array,type}] */
-const tglFolder=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`;   /* dd-mm-yyyy_jj-mm, sama seperti nama ZIP */
+/* Simpan banyak file sekaligus sebagai 1 file ZIP (lebih ringkas): ke folder pilihan kalau ada izin, kalau tidak masuk ke Download.
+   opt.single: kalau cuma 1 file, simpan file itu langsung (tanpa ZIP). files: [{name,bytes:Uint8Array,type}] */
 async function saveFiles(files,dir,d,opt){
  opt=opt||{};
- if(dir){
-  try{
-   const sub=opt.noSub?dir:await dir.getDirectoryHandle(tglFolder(d),{create:true});   /* noSub: langsung di folder pilihan, tanpa folder tanggal */
-   for(const f of files){const fh=await sub.getFileHandle(f.name,{create:true}),w=await fh.createWritable();await w.write(new Blob([f.bytes],{type:f.type||'application/octet-stream'}));await w.close();}
-   return{mode:'folder',where:opt.noSub?dir.name:`${dir.name}/${tglFolder(d)}`,n:files.length};
-  }catch(e){console.warn('Folder tanggal tidak bisa dipakai, kembali ke download',e);}
- }
- const alasan=dir?'folder tanggal tidak bisa dibuat atau izin ditolak':(canDir?'folder belum dipilih':'browser tidak mendukung pilih folder');
- if(opt.single&&files.length===1){await deliver(files[0].name,new Blob([files[0].bytes],{type:files[0].type}),null);return{mode:'file',name:files[0].name,n:1,alasan};}
- const zn=opt.zipName||zipName(d);
- await deliver(zn,makeZip(files.map(f=>({name:f.name,bytes:f.bytes})),d),null);
- return{mode:'zip',zn,n:files.length,alasan};
+ if(opt.single&&files.length===1){const f=files[0],r=await deliver(f.name,new Blob([f.bytes],{type:f.type}),dir);return{mode:'file',name:f.name,n:1,folder:r.folder};}
+ const zn=opt.zipName||zipName(d),r=await deliver(zn,makeZip(files.map(f=>({name:f.name,bytes:f.bytes})),d),dir);
+ return{mode:'zip',zn,n:files.length,folder:r.folder};
 }
-const saveMsg=r=>r.mode==='folder'?`${r.n} file telah tersimpan di folder "${r.where}"`:(r.mode==='file'?`${r.name} didownload (${r.alasan}, jadi masuk ke Download)`:`${r.n} file dimasukkan ke ${r.zn} dan didownload (${r.alasan})`);
+const saveMsg=r=>r.mode==='file'?`${r.name} disimpan`+(r.folder?` di folder "${r.folder}"`:' (masuk ke Download)'):`${r.n} file dimasukkan ke ${r.zn}`+(r.folder?` dan disimpan di folder "${r.folder}"`:' dan didownload');
 async function deliver(name,blob,dir){
  if(dir){
   try{const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return{folder:dir.name};}
@@ -1627,8 +1616,8 @@ async function convertAll(){
  const miss=missingList().filter(x=>x.st==='none'||x.st==='kosong');
  if(miss.length&&!confirm(`${miss.length} paket belum ada (atau belum terisi) di database, jadi halaman rincian barangnya tidak bisa dibuat dan tidak masuk daftar keseluruhan.\n\nLanjut convert tanpa itu? Pilih Batal untuk melengkapi dulu.`))return;
  resetSaved('zip');
- /* Izin folder diminta di awal, selagi tombol baru diketuk. Hasil convert dan halaman informasi disimpan otomatis ke folder pilihan. */
- const dirPdf=await dirReady('zip',true),dirInfo=await dirReady('infopg',true);
+ /* Izin folder diminta di awal, selagi tombol baru diketuk. Hasil convert dan halaman informasi disimpan otomatis dalam 1 file ZIP. */
+ const dirPdf=await dirReady('zip',true);
  S.cbusy=true;updSummary();
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date(),fresh=[];
  try{
@@ -1649,13 +1638,11 @@ async function convertAll(){
    infoJobs.push({name:f.name.replace(/\.pdf$/i,'.jpg'),bytes:await pdfToJpg(f.bytes),type:'image/jpeg'});
   }
   msg('#cst','Menyimpan file...');
-  const dNow=new Date(),res=[];
-  if(dirInfo===dirPdf)res.push(await saveFiles([...jobs,...infoJobs],dirPdf,dNow));
-  else{res.push(await saveFiles(jobs,dirPdf,dNow));res.push(await saveFiles(infoJobs,dirInfo,dNow,{zipName:zipName(dNow).replace(/\.zip$/i,'_informasi.zip')}));}
+  const dNow=new Date(),res=[await saveFiles([...jobs,...infoJobs],dirPdf,dNow)];
   const tot=jobs.length+infoJobs.length,rinci=`${fresh.length} hasil convert + ${infoFiles.length} halaman informasi (JPG)`;
   const hasil=res.map(saveMsg).join('; ')+` (${rinci}).`;
   msg('#cst',`Selesai: ${pend.length} file dirapikan. ${hasil} Tekan Tampilkan untuk membuka semuanya di tab baru.`);
-  toast(res.every(r=>r.mode==='folder')?`${tot} file telah tersimpan`:`${tot} file didownload sebagai ZIP`,4500);
+  toast(`${tot} file telah tersimpan dalam 1 ZIP`,4500);
   setSaved('zip',true);
  }catch(e){console.error(e);msg('#cst','Convert gagal: '+(e.message||e),1);}
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
@@ -1777,7 +1764,7 @@ if(!sudahSimpan('overall','Daftar pengambilan keseluruhan ini sudah disimpan seb
   addTablePages(out,F,595,842,{heading:'Daftar Pengambilan Barang Keseluruhan :',rows,blank:'fill',note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''});
   const paket=S.parts.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),resi=S.parts.reduce((a,o)=>a+o.n,0);
   const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
-  const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true,noSub:true});
+  const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true});
   msg('#cst',`Daftar keseluruhan (${rows.length} barang): ${saveMsg(r)}.`);
   setSaved('overall',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat daftar keseluruhan: '+((e&&e.message)||e),1);}
