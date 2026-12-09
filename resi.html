@@ -256,6 +256,9 @@ button.p.done::after{color:#b7f0c8}
  <div class="setrow"><h4>Halaman rincian barang</h4>
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
+ <div class="setrow"><h4>Tarif gaji packer (per paket)</h4>
+  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun".</div>
+  <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"></div></div>
  <div class="setrow"><h4>Database</h4>
   <div class="sub" style="margin:0 0 8px" id="setdb"></div>
   <button type="button" id="setdbref">Muat ulang database</button></div>
@@ -811,7 +814,7 @@ const CONN={url:SCRIPT_URL,kunci:LSG('pj-kunci','')};
 const DB={items:LSG('pj-items',[]),pakets:LSG('pj-paketdb',[]),state:'',err:'',ts:LSG('rr_dbts',0)};
 if(!Array.isArray(DB.items))DB.items=[];if(!Array.isArray(DB.pakets))DB.pakets=[];
 let ALIAS=LSG('rr_alias',{});   /* nama di resi -> id paket (kalau namanya tidak persis sama dengan di database) */
-const CFG=Object.assign({minPaket:7},LSG('rr_cfg',{}));
+const CFG=Object.assign({minPaket:7,tarifReg:650,tarifBub:750,tarifSab:250},LSG('rr_cfg',{}));
 const saveCfg=()=>LSS('rr_cfg',CFG);
 const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0});
 async function rpc(aksi,data){
@@ -1077,7 +1080,7 @@ function renderDirs(){
  $('#dirrows').innerHTML=Object.keys(DIR_LABEL).map(k=>`<div class="dirrow"><div class="dtx"><b>${DIR_LABEL[k]}</b><span>${DIRS[k]?'Folder: '+esc(DIRS[k].name):(k==='zip'?'Belum dipilih (masuk ke folder Download browser)':'Belum dipilih (ikut folder ZIP)')}</span></div><div class="acts" style="margin:0"><button type="button" data-dp="${k}" ${canDir?'':'disabled'}>${DIRS[k]?'Ganti':'Pilih folder…'}</button>${DIRS[k]?`<button type="button" class="x" data-dc="${k}">Hapus</button>`:''}</div></div>`).join('');
 }
 function renderSet(){
- $('#setmin').value=CFG.minPaket;
+ $('#setmin').value=CFG.minPaket;$('#settr').value=CFG.tarifReg;$('#settb').value=CFG.tarifBub;$('#setts').value=CFG.tarifSab;
  renderDirs();
  $('#dirnote').textContent=canDir?'Browser tidak memberi tahu alamat lengkap folder, hanya namanya. Folder bisa di mana saja, termasuk flashdisk atau folder Google Drive/OneDrive di PC.':'Browser ini tidak mendukung pilih folder. Pakai Chrome atau Edge di PC. Untuk sementara file masuk ke folder Download.';
  updDb();
@@ -1086,6 +1089,7 @@ $('#setbtn').onclick=()=>{renderSet();$('#setov').classList.add('show');};
 $('#setclose').onclick=()=>$('#setov').classList.remove('show');
 $('#setov').addEventListener('click',e=>{if(e.target===$('#setov'))$('#setov').classList.remove('show');});
 $('#setmin').onchange=e=>{const n=Math.max(1,Math.min(999,Math.round(+e.target.value)||7));CFG.minPaket=n;saveCfg();e.target.value=n;S.parts.forEach(invalidate);render();};
+[['#settr','tarifReg',650],['#settb','tarifBub',750],['#setts','tarifSab',250]].forEach(([sel,key,def])=>{$(sel).onchange=e=>{const n=Math.max(0,Math.round(+e.target.value));CFG[key]=Number.isFinite(n)&&e.target.value!==''?n:def;saveCfg();e.target.value=CFG[key];};});
 $('#dirrows').addEventListener('click',async e=>{
  const pk=e.target.closest('[data-dp]'),cl=e.target.closest('[data-dc]');
  if(pk){
@@ -1314,25 +1318,73 @@ async function ctxView(ctx,fi){if(!ctx.view.has(fi))ctx.view.set(fi,await pdfjsL
 function freeCtx(ctx){ctx.view.forEach(v=>{try{v.destroy();}catch(e){}});}
 
 const clean=s=>String(s==null?'':s).replace(OK,'');
+/* Print time = saat tombol Convert ditekan, format dd/mm/yyyy jj:mm */
+const fmtPrint=d=>`Print time : ${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+/* Taruh Print time di halaman resi: di kanan baris "In transit by", atau di bawah baris "No.Pesanan" (Shopee); kalau tidak muat, cari tempat kosong terdekat.
+   Area yang dipakai ditandai sebagai terisi supaya badge Qty tidak menimpanya. */
+async function placePrintTime(pg,font,sc,pv,pn,pw,ph,now){
+ const txt=fmtPrint(now),k=pw/595;
+ let items=[];
+ try{const tc=await(await pv.getPage(pn+1)).getTextContent();items=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str,x:t.transform[4],base:ph-t.transform[5],h:Math.abs(t.transform[3])||t.height||10}));}catch(e){}
+ const inkAt=(x,y,w,h)=>{const{W,H,d}=sc;let n=0,tot=0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(H,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(W,Math.ceil(x+w));xx++){tot++;const o=(yy*W+xx)*4;if(d[o]<235||d[o+1]<235||d[o+2]<235)n++;}return tot?n/tot:1;};
+ const mark=(x,y,w,h)=>{const{W,H,d}=sc;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(H,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(W,Math.ceil(x+w));xx++){const o=(yy*W+xx)*4;d[o]=d[o+1]=d[o+2]=0;}};
+ let pos=null;
+ const a=items.find(t=>/in transit by/i.test(t.s)),b=items.find(t=>/no\.?\s*pesanan/i.test(t.s));
+ const tryAt=(size,x,base)=>{const w=font.widthOfTextAtSize(txt,size);if(x<4||x+w>pw-4)return null;return inkAt(x,base-size*.9,w,size*1.25)<=.02?{size,x,base,w}:null;};
+ if(a){const size=Math.max(6,Math.min(a.h*.95,14*k));for(let i=0;i<3&&!pos;i++)pos=tryAt(size,pw-14*k-font.widthOfTextAtSize(txt,size),a.base+i*size*1.3);}
+ if(!pos&&b){const size=Math.max(6,Math.min(b.h*.95,14*k));for(let i=1;i<4&&!pos;i++)pos=tryAt(size,b.x,b.base+i*size*1.3);}
+ if(!pos){
+  for(const size of[10*k,8.5*k,7*k]){const w=font.widthOfTextAtSize(txt,size),h=size*1.3,sp=findSpot(sc,Math.ceil(w+4),Math.ceil(h+2),pw*.66,240*k);if(sp){pos={size,x:sp.x+2,base:sp.y+h*.78,w};break;}}
+ }
+ if(!pos)return false;
+ mark(pos.x-1,pos.base-pos.size*.95,pos.w+2,pos.size*1.3);
+ pg.drawText(txt,{x:pos.x,y:ph-pos.base,size:pos.size,font});
+ return true;
+}
 const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
-/* ---- Halaman Informasi (satu kali di paling depan tiap packer) ---- */
+/* ---- Halaman Informasi (satu kali di paling depan tiap packer) ----
+   Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"), Sabun (nama ada "sabun").
+   Tiap kategori punya tarif per paket (Pengaturan). Kategori KG Bubble dan Sabun disembunyikan kalau kosong. */
+function infoTot(gs){
+ const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0}};
+ gs.forEach(g=>{const c=isSabun(g)?'sab':(noteFor(g.mix?g.prods.map(p=>p.name):[g.name])?'bub':'reg');t[c].r+=g.items.length;t[c].p+=g.qty;});
+ return t;
+}
+const fmtRp=n=>'Rp'+String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function addInfoPage(out,F,W,H,I){
  const{bold,reg}=F,{rgb}=PDFLib,pg=out.addPage([W,H]),k=W/1414,sy=H/2000;
- const Y=v=>H-v*sy;
+ const Y=v=>H-v*sy,fs=58*k,T=I.tot||{reg:{r:I.resi||0,p:I.paket||0},bub:{r:0,p:0},sab:{r:0,p:0}};
  pg.drawText('Informasi:',{x:72*k,y:Y(140),size:80*k,font:bold});
- const sb=I.sResi>0||I.sPaket>0;
- const L=[`Packer : ${I.packer}`,sb?`Total Resi : ${I.resi-I.sResi} + sabun ${I.sResi}`:`Total Resi : ${I.resi}`,sb?`Total Paket : ${I.paket-I.sPaket} + sabun ${I.sPaket}`:`Total Paket : ${I.paket}`,'Catatan :'];
- L.forEach((t,i)=>{let fs=58*k;if(sb&&(i===1||i===2))while(fs>8*k&&reg.widthOfTextAtSize(t,fs)>760*k)fs-=.5;pg.drawText(t,{x:78*k,y:Y(253+i*76),size:fs,font:reg});});
- pg.drawText(`Tgl : ${fmtTgl(I.now)}`,{x:858*k,y:Y(253),size:58*k,font:reg});
- pg.drawText(`Jam : ${fmtJam(I.now)}`,{x:858*k,y:Y(329),size:58*k,font:reg});
- for(let i=0;i<8;i++)pg.drawLine({start:{x:118*k,y:Y(628+i*149)},end:{x:1298*k,y:Y(628+i*149)},thickness:Math.max(.8,3*k),color:rgb(0,0,0),dashArray:[Math.max(3,9*k),Math.max(3,9*k)]});
- const bx=107*k,bw=1201*k,bt=Y(1745),bb=Y(1922);
- pg.drawRectangle({x:bx,y:bb,width:bw,height:bt-bb,borderColor:rgb(0,0,0),borderWidth:Math.max(1.2,5*k)});
- ['JANGAN LUPA UNTUK MENGUMPULKAN','KEMBALI KERTAS INI!'].forEach((t,i)=>{
-  let fs=52*k;while(fs>5&&bold.widthOfTextAtSize(t,fs)>bw-24*k)fs-=.5;
-  pg.drawText(t,{x:bx+(bw-bold.widthOfTextAtSize(t,fs))/2,y:Y(1820+i*65),size:fs,font:bold});
- });
+ /* Packer di kanan atas, nama packer tebal */
+ const lab='Packer : ',pn=String(I.packer);let ps=fs;
+ while(ps>8*k&&reg.widthOfTextAtSize(lab,ps)+bold.widthOfTextAtSize(pn,ps)>720*k)ps-=.5;
+ const px=1323*k-(reg.widthOfTextAtSize(lab,ps)+bold.widthOfTextAtSize(pn,ps));
+ pg.drawText(lab,{x:px,y:Y(138),size:ps,font:reg});
+ pg.drawText(pn,{x:px+reg.widthOfTextAtSize(lab,ps),y:Y(138),size:ps,font:bold});
+ /* blok kategori */
+ const defs=[['Reguler','reg',CFG.tarifReg,true],['KG Bubble','bub',CFG.tarifBub,false],['Sabun','sab',CFG.tarifSab,false]];
+ let y=291,total=0;
+ for(const[nm,key,rate,always]of defs){
+  const c=T[key];if(!always&&!(c.r>0||c.p>0))continue;
+  const sub=c.p*rate;total+=sub;
+  let l1=`Resi ${nm} : ${c.r}`,l2=`Paket ${nm} : ${c.p} \u00D7 ${rate} = ${fmtRp(sub)}`,f2=fs;
+  while(f2>8*k&&reg.widthOfTextAtSize(l2,f2)>1230*k)f2-=.5;
+  pg.drawText(l1,{x:78*k,y:Y(y),size:fs,font:reg});
+  pg.drawText(l2,{x:78*k,y:Y(y+76),size:f2,font:reg});
+  pg.drawLine({start:{x:80*k,y:Y(y+114)},end:{x:1297*k,y:Y(y+114)},thickness:Math.max(.8,3*k),color:rgb(.8,.8,.8)});
+  y+=191;
+ }
+ /* total gaji */
+ const ty=y-191+114+98,tl='Total Gaji : ';
+ pg.drawText(tl,{x:82*k,y:Y(ty),size:fs,font:reg});
+ pg.drawText(fmtRp(total),{x:82*k+reg.widthOfTextAtSize(tl,fs),y:Y(ty),size:fs,font:bold});
+ pg.drawText('Catatan :',{x:80*k,y:Y(1025),size:fs,font:reg});
+ const dash=(x1,x2,yy)=>pg.drawLine({start:{x:x1*k,y:Y(yy)},end:{x:x2*k,y:Y(yy)},thickness:Math.max(.8,3*k),color:rgb(0,0,0),dashArray:[Math.max(3,9*k),Math.max(3,9*k)]});
+ [1155,1303,1451,1599,1747].forEach(yy=>dash(118,1298,yy));
+ dash(118,766,1897);
+ pg.drawText(`Tgl : ${fmtTgl(I.now)}`,{x:876*k,y:Y(1833),size:fs,font:reg});
+ pg.drawText(`Jam : ${fmtJam(I.now)}`,{x:876*k,y:Y(1910),size:fs,font:reg});
 }
 
 /* ---- Tabel daftar pengambilan barang (turun ke halaman berikutnya kalau kepanjangan) ----
@@ -1340,7 +1392,7 @@ function addInfoPage(out,F,W,H,I){
 function addTablePages(out,F,W,H,o){
  const{bold,reg}=F,{rgb}=PDFLib,sc=W/595,m=Math.max(14,W*.055),aw=W-2*m;
  const ds=Math.max(9,24*sc),fs=Math.max(8,13.9*sc),rh=fs*1.85,lw=Math.max(.6,1.1*sc);
- const c1=aw*.047,c2=aw*.633,xs=[m,m+c1,m+c1+c2,m+aw];
+ const c1=aw*.047,c2=aw*.633,c4=aw*.05,xs=[m,m+c1,m+c1+c2,m+aw-c4,m+aw];   /* kolom terakhir: centang untuk menandai barang yang sudah diambil */
  let pg=null,y=0,first=true;
  const header=cont=>{
   pg=out.addPage([W,H]);y=H-m;
@@ -1358,18 +1410,21 @@ function addTablePages(out,F,W,H,o){
   pg.drawText('No',{x:xs[0]+fs*.3,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
   pg.drawText('Nama Barang',{x:xs[1]+fs*.4,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
   pg.drawText('Jumlah',{x:xs[2]+fs*.4,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
+  {const cx=(xs[3]+xs[4])/2,cy=y-rh/2,u=rh*.2,ck=[[cx-u*1.1,cy+u*.05],[cx-u*.35,cy-u*.75],[cx+u*1.2,cy+u*.85]];
+   for(let q=0;q<2;q++)pg.drawLine({start:{x:ck[q][0],y:ck[q][1]},end:{x:ck[q+1][0],y:ck[q+1][1]},thickness:Math.max(1,rh*.075),color:rgb(1,1,1)});}
   y-=rh;first=false;
  };
  const row=(r,empty)=>{
   pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,borderColor:rgb(0,0,0),borderWidth:lw});
   pg.drawLine({start:{x:xs[1],y},end:{x:xs[1],y:y-rh},thickness:lw,color:rgb(0,0,0)});
   pg.drawLine({start:{x:xs[2],y},end:{x:xs[2],y:y-rh},thickness:lw,color:rgb(0,0,0)});
+  pg.drawLine({start:{x:xs[3],y},end:{x:xs[3],y:y-rh},thickness:lw,color:rgb(0,0,0)});
   if(!empty){
    const ty=y-rh+(rh-fs*.72)/2,no=r.no+'.';
    pg.drawText(no,{x:xs[1]-fs*.3-reg.widthOfTextAtSize(no,fs),y:ty,size:fs,font:reg});
    let nf=fs;const nm=clean(r.nama),mx=c2-fs*.8;while(nf>5&&reg.widthOfTextAtSize(nm,nf)>mx)nf-=.4;
    pg.drawText(nm,{x:xs[1]+fs*.4,y:y-rh+(rh-nf*.72)/2,size:nf,font:reg});
-   let qf=fs;const qt=clean(r.txt),qm=aw-c1-c2-fs*.8;while(qf>5&&reg.widthOfTextAtSize(qt,qf)>qm)qf-=.4;
+   let qf=fs;const qt=clean(r.txt),qm=aw-c1-c2-c4-fs*.8;while(qf>5&&reg.widthOfTextAtSize(qt,qf)>qm)qf-=.4;
    pg.drawText(qt,{x:xs[2]+fs*.4,y:y-rh+(rh-qf*.72)/2,size:qf,font:reg});
   }
   y-=rh;
@@ -1398,7 +1453,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
  const embed=async im=>{if(!im)return null;if(!embC.has(im))embC.set(im,im.png?await out.embedPng(im.bytes):await out.embedJpg(im.bytes));return embC.get(im);};
  const first0=(await ctxSrc(ctx,gs[0].items[0].fi)).getPage(gs[0].items[0].pi),{width:W0,height:H0}=first0.getSize();
  /* 1. Halaman Informasi, hanya satu kali di paling depan tiap packer */
- if(opts.info)addInfoPage(out,F,W0,H0,{packer:nm,resi:opts.info.resi,paket:opts.info.paket,sResi:opts.info.sResi||0,sPaket:opts.info.sPaket||0,now});
+ if(opts.info)addInfoPage(out,F,W0,H0,{packer:nm,resi:opts.info.resi,paket:opts.info.paket,tot:opts.info.tot,now});
  if(opts.infoPageOnly)return{bytes:await out.save(),total,paket,tight:0,nospot:0,fname};
  /* resi campuran: tabel barang per kombinasi dipasang sebelum pesanan pertama kombinasi itu */
  const combo=new Map();
@@ -1476,9 +1531,11 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
     const th=note.lines.length*fs*1.25;let ty=bot+(bh+th)/2-fs*1.0;
     for(const l of note.lines){kp.drawText(l,{x:bx+(bw-bold.widthOfTextAtSize(l,fs))/2,y:ty,size:fs,font:bold});ty-=fs*1.25;}
    }
+   const pps=Math.max(8,ds*.55),ptxt=fmtPrint(now),ptB=m*.7;
+   kp.drawText(ptxt,{x:W-m-reg.widthOfTextAtSize(ptxt,pps),y:ptB,size:pps,font:reg});
    const im=imgs[g.key],e=await embed(im);
    if(e){
-    const bw=W-2*m,bh=y-m-6;
+    const bw=W-2*m,bh=y-6-(ptB+pps*1.7);
     if(bh>20){const[w,h]=fit(im.w,im.h,bw,bh);kp.drawImage(e,{x:m+(bw-w)/2,y:y-8-h,width:w,height:h});}
    }
    /* 3. Halaman Keterangan Per Paket - 2: hanya kalau jumlah paket cukup banyak */
@@ -1492,6 +1549,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
    for(const e of pgs){
     const[pg]=await out.copyPages(await ctxSrc(ctx,it.fi),[e.pn]);out.addPage(pg);
     const{width:pw,height:ph}=pg.getSize(),sc=await scan(await ctxView(ctx,it.fi),e.pn),ink=sc.ink;
+    if(e.main)await placePrintTime(pg,reg,sc,await ctxView(ctx,it.fi),e.pn,pw,ph,now);
     const pd=6,top=Math.min(ph-pd,ink+pd),bh=Math.max(Math.min(ph-pd-top,e.main?1e9:48),12);
     if(bh<16)tight++;
     const by=pd,fs=Math.min(bh*.62,30),fm=14;
@@ -1548,7 +1606,7 @@ async function buildInfoFiles(ctx,now,keys,onStep){
   const m=new Map();
   list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
   const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
-  const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoPageOnly:true,info:Object.assign({resi,paket},sabunTot(gs)),overall:null,min:CFG.minPaket,now});
+  const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoPageOnly:true,info:{resi,paket,tot:infoTot(gs)},overall:null,min:CFG.minPaket,now});
   let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
   files.push({name,bytes:r.bytes});
   await sleep(0);
@@ -1674,7 +1732,7 @@ async function saveInfoZip(){
    const m=new Map();
    list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
    const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
-   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:Object.assign({resi,paket},sabunTot(gs)),overall:null,min:CFG.minPaket,now});
+   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:{resi,paket,tot:infoTot(gs)},overall:null,min:CFG.minPaket,now});
    let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
    files.push({name,bytes:r.bytes});
    await sleep(0);
