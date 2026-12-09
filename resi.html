@@ -515,12 +515,17 @@ function applyPicks(items){
    else if(cur&&cur.srcId==='var'){delete S.imgs[key];changed.add(key);}
    return;
   }
-  const pk=S.pickMap.get(simp(pr.key));
+  const pk=S.pickMap.get(simp(pr.pk||pr.key));
   if(pk&&cur!==pk){S.imgs[key]=pk;changed.add(key);}
  };
+ const lv=new Set();
  items.forEach(it=>{
   if(it.mix)it.prods.forEach(pr=>fill(it.ck+'#'+pr.key,pr));   /* resi campuran: tiap produk terisi otomatis sesuai namanya */
-  else if(it.prods&&it.prods[0])fill(it.key,it.prods[0]);
+  else if(it.prods&&it.prods[0]){
+   /* kelompok Love: gambar diambil dari paket love pertama yang punya gambar di picking list */
+   if(it.love){if(lv.has(it.key))return;fill(it.key,it.prods[0]);if(S.imgs[it.key])lv.add(it.key);}
+   else fill(it.key,it.prods[0]);
+  }
  });
  if(changed.size)S.parts.forEach(p=>{if(p.gs.some(g=>g.mix?g.prods.some(pr=>changed.has(g.ck+'#'+pr.key)):changed.has(g.key)))invalidate(p);});
 }
@@ -546,7 +551,7 @@ function plan(){
    ck='mix:'+prods.map(x=>x.key).join('|');key=ck+'|'+(p.oid||'p'+fi+'.'+pi);name=prods.map(x=>x.name).join(' + ');
   }else if(pr.length===1){
    name=pr[0].name;key=ck=pr[0].key;prods=[pr[0]];
-   if(isLove(name)){love=true;key=LOVE_KEY;prods=[{key:LOVE_KEY,name}];}
+   if(isLove(name)){love=true;key=LOVE_KEY;prods=[Object.assign({},pr[0],{key:LOVE_KEY,pk:pr[0].key})];}
   }else{
    name=p.name||'';key=ck=(name||UNREAD).toLowerCase();prods=[{key,name:name||UNREAD}];
   }
