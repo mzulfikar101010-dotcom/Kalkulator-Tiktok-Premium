@@ -1106,9 +1106,9 @@ async function saveFiles(files,dir,d,opt){
  opt=opt||{};
  if(dir){
   try{
-   const sub=await dir.getDirectoryHandle(tglFolder(d),{create:true});
+   const sub=opt.noSub?dir:await dir.getDirectoryHandle(tglFolder(d),{create:true});   /* noSub: langsung di folder pilihan, tanpa folder tanggal */
    for(const f of files){const fh=await sub.getFileHandle(f.name,{create:true}),w=await fh.createWritable();await w.write(new Blob([f.bytes],{type:f.type||'application/octet-stream'}));await w.close();}
-   return{mode:'folder',where:`${dir.name}/${tglFolder(d)}`,n:files.length};
+   return{mode:'folder',where:opt.noSub?dir.name:`${dir.name}/${tglFolder(d)}`,n:files.length};
   }catch(e){console.warn('Folder tanggal tidak bisa dipakai, kembali ke download',e);}
  }
  const alasan=dir?'folder tanggal tidak bisa dibuat atau izin ditolak':(canDir?'folder belum dipilih':'browser tidak mendukung pilih folder');
@@ -1719,7 +1719,7 @@ if(!sudahSimpan('overall','Daftar pengambilan keseluruhan ini sudah disimpan seb
   addTablePages(out,F,595,842,{heading:'Daftar Pengambilan Barang Keseluruhan :',rows,blank:'fill',note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''});
   const paket=S.parts.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),resi=S.parts.reduce((a,o)=>a+o.n,0);
   const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
-  const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true});
+  const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true,noSub:true});
   msg('#cst',`Daftar keseluruhan (${rows.length} barang): ${saveMsg(r)}.`);
   setSaved('overall',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat daftar keseluruhan: '+((e&&e.message)||e),1);}
