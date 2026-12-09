@@ -532,10 +532,13 @@ function prodsOf(p){
  (p.lines||[]).forEach(l=>{const pr=lineProd(l);if(pr&&!seen.has(pr.key)){seen.add(pr.key);out.push(pr);}});
  return out;
 }
+/* Paket yang namanya memuat "love" (huruf besar/kecil sama saja) digabung jadi 1 kelompok walau namanya berbeda; gambarnya dipakai bersama.
+   Hanya untuk resi dengan 1 produk. Resi campuran tetap berdiri sendiri. Rincian barang tetap dihitung per paket aslinya. */
+const LOVE_KEY='love:gabungan',isLove=n=>/(?<![a-z])love(?![a-z])/i.test(String(n||''));
 function plan(){
  const seen=new Set(),all=[];let dup=0;
  S.files.forEach((f,fi)=>f.pages.forEach((p,pi)=>{
-  const pr=prodsOf(p);let name,key,ck,mix=false,prods;
+  const pr=prodsOf(p);let name,key,ck,mix=false,prods,love=false;
   if(pr.length>=2){
    /* resi campuran: tiap pesanan jadi kelompok sendiri (halaman info memuat Order ID-nya),
       tapi gambar & hapus-produk tetap per kombinasi produk (ck) supaya tidak perlu diisi ulang tiap pesanan */
@@ -543,6 +546,7 @@ function plan(){
    ck='mix:'+prods.map(x=>x.key).join('|');key=ck+'|'+(p.oid||'p'+fi+'.'+pi);name=prods.map(x=>x.name).join(' + ');
   }else if(pr.length===1){
    name=pr[0].name;key=ck=pr[0].key;prods=[pr[0]];
+   if(isLove(name)){love=true;key=LOVE_KEY;prods=[{key:LOVE_KEY,name}];}
   }else{
    name=p.name||'';key=ck=(name||UNREAD).toLowerCase();prods=[{key,name:name||UNREAD}];
   }
@@ -550,7 +554,7 @@ function plan(){
   const dk=p.oid?p.oid+'|'+(p.resi||''):'';   /* dobel = Order ID dan nomor resi sama (paket kedua dari 1 pesanan tidak dianggap dobel) */
   if(dk&&seen.has(dk)){dup++;if(S.dedup)return;}
   if(dk)seen.add(dk);
-  all.push({fi,pi:p.pn!=null?p.pn:pi,extra:p.extra||[],name,key,ck,gname:name||UNREAD,mix,prods,q:p.qty>1?1:0,seq:all.length,type:p.type,qty:p.qty,mark:p.mark,oid:p.oid,resi:p.resi||'',lines:p.lines||[]});
+  all.push({fi,pi:p.pn!=null?p.pn:pi,extra:p.extra||[],name,key,ck,gname:name||UNREAD,mix,love,prods,q:p.qty>1?1:0,seq:all.length,type:p.type,qty:p.qty,mark:p.mark,oid:p.oid,resi:p.resi||'',lines:p.lines||[]});
  }));
  /* urutan: produk tunggal A-Z, lalu yang tak terbaca, resi campuran paling akhir; Qty lebih dari 1 di belakang tiap produk */
  all.sort((a,b)=>(a.mix?1:0)-(b.mix?1:0)||(a.name?0:1)-(b.name?0:1)||coll.compare(a.key,b.key)||a.q-b.q||a.seq-b.seq);
@@ -565,7 +569,7 @@ function finishGroups(map){
 }
 function groupItems(items){
  const map=new Map();
- items.forEach(it=>{if(!map.has(it.key))map.set(it.key,{key:it.key,ck:it.ck,name:it.gname,mix:it.mix,prods:it.prods,items:[]});map.get(it.key).items.push(it);});
+ items.forEach(it=>{if(!map.has(it.key))map.set(it.key,{key:it.key,ck:it.ck,name:it.gname,mix:it.mix,love:it.love,prods:it.prods,items:[]});map.get(it.key).items.push(it);});
  return finishGroups(map);
 }
 const label=it=>it.gname||it.name||UNREAD;
@@ -1054,7 +1058,7 @@ const canDir=typeof window.showDirectoryPicker==='function';
 /* Tiga folder terpisah: hasil convert (ZIP), keterangan saja (ZIP), dan daftar keseluruhan (PDF). Yang kosong ikut folder ZIP. */
 const DIRS={zip:null,info:null,infopg:null,overall:null};
 const DIR_KV={zip:'dir',info:'dir_info',infopg:'dir_infopg',overall:'dir_overall'};
-const DIR_LABEL={zip:'Hasil convert (PDF otomatis tersimpan di sini) dan Simpan ZIP',info:'Simpan keterangan saja (ZIP)',infopg:'Halaman informasi (PDF otomatis saat convert, dan Simpan halaman informasi saja)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+const DIR_LABEL={zip:'Hasil convert (PDF otomatis tersimpan di sini) dan Simpan ZIP',info:'Simpan keterangan saja (ZIP)',infopg:'Halaman informasi (JPG otomatis saat convert) dan Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
 async function dirReady(kind,ask){
  const h=DIRS[kind]||(kind!=='zip'?DIRS.zip:null);
  if(!h)return null;
@@ -1089,6 +1093,26 @@ $('#dirrows').addEventListener('click',async e=>{
 });
 $('#setdbref').onclick=()=>refreshDb(false);
 /* Simpan blob: ke folder pilihan kalau ada izin, kalau tidak jatuh ke download biasa */
+/* Simpan banyak file sekaligus. Kalau folder pilihan bisa dipakai: buat folder tanggal (dd-mm-yyyy) di dalamnya lalu masukkan semua file ke situ.
+   Kalau tidak bisa (belum pilih folder, izin ditolak, browser tidak mendukung, atau gagal menulis): kembali ke cara awal, download 1 file ZIP
+   (opt.single: kalau cuma 1 file, download file itu langsung). files: [{name,bytes:Uint8Array,type}] */
+const tglFolder=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}`;
+async function saveFiles(files,dir,d,opt){
+ opt=opt||{};
+ if(dir){
+  try{
+   const sub=await dir.getDirectoryHandle(tglFolder(d),{create:true});
+   for(const f of files){const fh=await sub.getFileHandle(f.name,{create:true}),w=await fh.createWritable();await w.write(new Blob([f.bytes],{type:f.type||'application/octet-stream'}));await w.close();}
+   return{mode:'folder',where:`${dir.name}/${tglFolder(d)}`,n:files.length};
+  }catch(e){console.warn('Folder tanggal tidak bisa dipakai, kembali ke download',e);}
+ }
+ const alasan=dir?'folder tanggal tidak bisa dibuat atau izin ditolak':(canDir?'folder belum dipilih':'browser tidak mendukung pilih folder');
+ if(opt.single&&files.length===1){await deliver(files[0].name,new Blob([files[0].bytes],{type:files[0].type}),null);return{mode:'file',name:files[0].name,n:1,alasan};}
+ const zn=opt.zipName||zipName(d);
+ await deliver(zn,makeZip(files.map(f=>({name:f.name,bytes:f.bytes})),d),null);
+ return{mode:'zip',zn,n:files.length,alasan};
+}
+const saveMsg=r=>r.mode==='folder'?`${r.n} file telah tersimpan di folder "${r.where}"`:(r.mode==='file'?`${r.name} didownload (${r.alasan}, jadi masuk ke Download)`:`${r.n} file dimasukkan ke ${r.zn} dan didownload (${r.alasan})`);
 async function deliver(name,blob,dir){
  if(dir){
   try{const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return{folder:dir.name};}
@@ -1103,14 +1127,14 @@ async function deliver(name,blob,dir){
 /* ================= Status paket di daftar produk + peringatan paket belum ada ================= */
 const WARN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>';
 function statusHtml(g){
- const names=g.mix?g.prods.map(p=>p.name):[g.name];
+ const names=g.mix?g.prods.map(p=>p.name):(g.love?[...new Set(g.items.map(i=>i.name))]:[g.name]);
  if(DB.state==='loading'&&!DB.pakets.length)return'<span class="tag">Memeriksa database…</span>';
  const sts=names.map(n=>({n,s:pkStatus(n)})),bad=sts.filter(x=>x.s.st!=='ok');
  if(!bad.length){
   const pcs=sts.reduce((a,x)=>a+pkItems(x.s.rec).length,0);
-  return`<span class="tag ok">Terhubung ke database &middot; ${g.mix?sts.length+' paket, ':''}${pcs} pcs per paket</span>`;
+  return`<span class="tag ok">Terhubung ke database &middot; ${g.mix||g.love?sts.length+' paket, ':''}${pcs} pcs per paket</span>`;
  }
- return bad.map(x=>`<button type="button" class="addpk" data-ap="${esc(simp(x.n))}">${x.s.st==='kosong'?'Isi paket masih kosong · Lengkapi':'Belum ada di database · Tambahkan'}${g.mix?': '+esc(x.n.length>40?x.n.slice(0,40)+'…':x.n):''}</button>`).join('');
+ return bad.map(x=>`<button type="button" class="addpk" data-ap="${esc(simp(x.n))}">${x.s.st==='kosong'?'Isi paket masih kosong · Lengkapi':'Belum ada di database · Tambahkan'}${g.mix||g.love?': '+esc(x.n.length>40?x.n.slice(0,40)+'…':x.n):''}</button>`).join('');
 }
 function renderMiss(){
  const el=$('#missbar');
@@ -1158,7 +1182,7 @@ function thumbHtml(i,j,p,pr,key){
 }
 function oneHtml(g,i,j){
  const pr=g.prods[0],k=imgKey(g,pr),im=S.imgs[k];
- return`<div class="cprod">${thumbHtml(i,j,0,pr,k)}<div class="t"><b>${esc(g.name)}</b><span>${g.items.length} resi &middot; ${g.qty} paket${im&&im.auto?' &middot; gambar otomatis dari '+(im.srcId==='var'?'Gambar Etalase Paket':'picking list'):''}</span></div>${im?`<button class="x" type="button" data-gd="${i}|${j}|0">Hapus gambar</button>`:''}</div>`;
+ return`<div class="cprod">${thumbHtml(i,j,0,pr,k)}<div class="t"><b>${esc(g.name)}</b><span>${g.love?'Gabungan paket Love ('+new Set(g.items.map(i=>i.name)).size+' nama paket) &middot; ':''}${g.items.length} resi &middot; ${g.qty} paket${im&&im.auto?' &middot; gambar otomatis dari '+(im.srcId==='var'?'Gambar Etalase Paket':'picking list'):''}</span></div>${im?`<button class="x" type="button" data-gd="${i}|${j}|0">Hapus gambar</button>`:''}</div>`;
 }
 function mixHtml(g,i,j,o){
  const same=o.gs.filter(x=>x.ck===g.ck),nr=same.reduce((a,x)=>a+x.items.length,0),nq=same.reduce((a,x)=>a+x.qty,0);
@@ -1428,7 +1452,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
   }else{
    /* 2. Halaman Keterangan Per Paket - 1 */
    const kp=out.addPage([W,H]),m=Math.max(14,W*.055),aw0=W-2*m;
-   const ts=Math.max(11,24*sc0),title=clean(g.name);
+   const ts=Math.max(11,24*sc0),title=clean(g.name+(g.love?' (gabungan Love)':''));
    let y=H-m-ts*.85;
    for(const l of wrap(bold,title,ts,aw0)){kp.drawText(l,{x:m,y,size:ts,font:bold});y-=ts*1.25;}
    y+=ts*.55;kp.drawLine({start:{x:m,y},end:{x:m+aw0,y},thickness:Math.max(1.2,3*sc0),color:rgb(0,0,0)});y-=ts*.5;
@@ -1455,7 +1479,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
    /* 3. Halaman Keterangan Per Paket - 2: hanya kalau jumlah paket cukup banyak */
    if(opts.min&&g.qty>=opts.min){
     const nd=needsOf([g]);
-    if(nd.rows.size)addTablePages(out,F,W,H,{title:g.name,heading:'Daftar Pengambilan Barang :',rows:tableRows(nd.rows),blank:4});
+    if(nd.rows.size)addTablePages(out,F,W,H,{title:g.name+(g.love?' (gabungan Love)':''),heading:'Daftar Pengambilan Barang :',rows:tableRows(nd.rows),blank:4});
    }
   }
   for(const it of (opts.infoOnly?[]:g.items)){
@@ -1496,6 +1520,20 @@ const isSabun=g=>/sabun/i.test((g&&g.name)||'');
 function sabunTot(gs){const s=gs.filter(isSabun);return{sResi:s.reduce((a,g)=>a+g.items.length,0),sPaket:s.reduce((a,g)=>a+g.qty,0)};}
 /* Halaman Informasi: file terpisah, 1 PDF (1 halaman) per packer, isinya total semua file milik packer itu. Tidak ikut masuk ke PDF hasil convert.
    keys (opsional): hanya packer tertentu. */
+/* Halaman Informasi (PDF 1 halaman) dijadikan gambar JPG, ukuran lebar 1414 px */
+async function pdfToJpg(bytes){
+ const doc=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+ try{
+  const pg=await doc.getPage(1),v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1414/v0.width});
+  const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+  const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:c,viewport:vp}).promise;
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92));
+  cv.width=cv.height=0;
+  if(!blob)throw new Error('Gagal membuat JPG');
+  return new Uint8Array(await blob.arrayBuffer());
+ }finally{doc.destroy();}
+}
 async function buildInfoFiles(ctx,now,keys,onStep){
  const by=new Map();
  S.parts.forEach(o=>{const k=packerKey(o);if(keys&&!keys.has(k))return;if(!by.has(k))by.set(k,[]);by.get(k).push(o);});
@@ -1542,18 +1580,19 @@ async function convertAll(){
    await sleep(0);
   }
   const infoFiles=await buildInfoFiles(ctx,now,new Set(pend.map(([o])=>packerKey(o))),(n,t,pk)=>msg('#cst',`Membuat halaman informasi ${n} dari ${t} (${pk})...`));
-  const folders=new Set();let nSaved=0,nDl=0;
-  for(const[f,dir]of[...fresh.map(f=>[f,dirPdf]),...infoFiles.map(f=>[f,dirInfo||dirPdf])]){
-   msg('#cst',`Menyimpan ${nSaved+nDl+1} dari ${fresh.length+infoFiles.length} file...`);
-   const r=await deliver(f.name,new Blob([f.bytes],{type:'application/pdf'}),dir);
-   if(r.folder){folders.add(r.folder);nSaved++;}else nDl++;
-   await sleep(0);
+  const jobs=fresh.map(f=>({name:f.name,bytes:f.bytes,type:'application/pdf'})),infoJobs=[];
+  for(const f of infoFiles){
+   msg('#cst',`Membuat gambar JPG halaman informasi ${infoJobs.length+1} dari ${infoFiles.length}...`);
+   infoJobs.push({name:f.name.replace(/\.pdf$/i,'.jpg'),bytes:await pdfToJpg(f.bytes),type:'image/jpeg'});
   }
-  const tot=nSaved+nDl,rinci=`${fresh.length} hasil convert + ${infoFiles.length} halaman informasi`;
-  const lokasi=nSaved?`di folder "${[...folders].join('", "')}"`+(nDl?` (${nDl} file lainnya masuk ke Download)`:''):'ke folder Download browser (folder belum dipilih atau izin tidak diberikan)';
-  const hasil=`${tot} file telah tersimpan ${lokasi}: ${rinci}.`;
+  msg('#cst','Menyimpan file...');
+  const dNow=new Date(),res=[];
+  if(dirInfo===dirPdf)res.push(await saveFiles([...jobs,...infoJobs],dirPdf,dNow));
+  else{res.push(await saveFiles(jobs,dirPdf,dNow));res.push(await saveFiles(infoJobs,dirInfo,dNow,{zipName:zipName(dNow).replace(/\.zip$/i,'_informasi.zip')}));}
+  const tot=jobs.length+infoJobs.length,rinci=`${fresh.length} hasil convert + ${infoFiles.length} halaman informasi (JPG)`;
+  const hasil=res.map(saveMsg).join('; ')+` (${rinci}).`;
   msg('#cst',`Selesai: ${pend.length} file dirapikan. ${hasil} Tekan Tampilkan untuk membuka semuanya di tab baru.`);
-  toast(`${tot} file telah tersimpan`,4500);
+  toast(res.every(r=>r.mode==='folder')?`${tot} file telah tersimpan`:`${tot} file didownload sebagai ZIP`,4500);
   setSaved('zip',true);
  }catch(e){console.error(e);msg('#cst','Convert gagal: '+(e.message||e),1);}
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
@@ -1607,8 +1646,8 @@ async function saveAll(list){
    files.push({name:o.name,bytes:new Uint8Array(await(await fetch(o.url)).arrayBuffer())});
    await sleep(0);
   }
-  const d=new Date(),zn=zipName(d),r=await deliver(zn,makeZip(files,d),dir);
-  msg('#cst',`${list.length} file dimasukkan ke ${zn}`+(r.folder?` dan disimpan di folder "${r.folder}".`:(DIRS.zip?' (izin folder tidak diberikan, jadi masuk ke Download).':'.')));
+  const d=new Date(),r=await saveFiles(files.map(f=>({name:f.name,bytes:f.bytes,type:'application/pdf'})),dir,d);
+  msg('#cst',saveMsg(r)+'.');
   setSaved('zip',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat zip: '+((e&&e.message)||e),1);}
 }
@@ -1635,8 +1674,8 @@ async function saveInfoZip(){
    files.push({name,bytes:r.bytes});
    await sleep(0);
   }
-  const d=new Date(),zn=zipName(d),r=await deliver(zn,makeZip(files,d),dir);
-  msg('#cst',`Halaman keterangan ${files.length} packer disimpan di ${zn}`+(r.folder?` (folder "${r.folder}")`:'')+`: ${files.map(f=>f.name).join(', ')}.`);
+  const d=new Date(),r=await saveFiles(files.map(f=>({name:f.name,bytes:f.bytes,type:'application/pdf'})),dir,d);
+  msg('#cst',`Halaman keterangan: ${saveMsg(r)}: ${files.map(f=>f.name).join(', ')}.`);
   setSaved('info',true);
  }catch(e){console.error(e);msg('#cst','Gagal menyimpan halaman keterangan: '+((e&&e.message)||e),1);}
  freeCtx(ctx);S.cbusy=false;updSummary();
@@ -1653,8 +1692,8 @@ async function saveInfoPageZip(){
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();
  try{
   const files=await buildInfoFiles(ctx,now,null,(n,t,pk)=>msg('#cst',`Membuat halaman informasi ${n} dari ${t} (${pk})...`));
-  const d=new Date(),zn=zipName(d).replace(/\.zip$/i,'_informasi.zip'),r=await deliver(zn,makeZip(files,d),dir);
-  msg('#cst',`Halaman informasi ${files.length} packer disimpan di ${zn}`+(r.folder?` (folder "${r.folder}")`:'')+`: ${files.map(f=>f.name).join(', ')}.`);
+  const d=new Date(),r=await saveFiles(files.map(f=>({name:f.name,bytes:f.bytes,type:'application/pdf'})),dir,d,{zipName:zipName(d).replace(/\.zip$/i,'_informasi.zip')});
+  msg('#cst',`Halaman informasi: ${saveMsg(r)}: ${files.map(f=>f.name).join(', ')}.`);
   setSaved('infopg',true);
  }catch(e){console.error(e);msg('#cst','Gagal menyimpan halaman informasi: '+((e&&e.message)||e),1);}
  freeCtx(ctx);S.cbusy=false;updSummary();
@@ -1675,8 +1714,8 @@ if(!sudahSimpan('overall','Daftar pengambilan keseluruhan ini sudah disimpan seb
   addTablePages(out,F,595,842,{heading:'Daftar Pengambilan Barang Keseluruhan :',rows,blank:'fill',note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''});
   const paket=S.parts.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),resi=S.parts.reduce((a,o)=>a+o.n,0);
   const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
-  const r=await deliver(name,new Blob([await out.save()],{type:'application/pdf'}),dir);
-  msg('#cst',`Daftar keseluruhan (${rows.length} barang) disimpan sebagai ${name}`+(r.folder?` di folder "${r.folder}".`:'.'));
+  const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true});
+  msg('#cst',`Daftar keseluruhan (${rows.length} barang): ${saveMsg(r)}.`);
   setSaved('overall',true);
  }catch(e){console.error(e);msg('#cst','Gagal membuat daftar keseluruhan: '+((e&&e.message)||e),1);}
 }
