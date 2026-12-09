@@ -1098,10 +1098,10 @@ $('#dirrows').addEventListener('click',async e=>{
 });
 $('#setdbref').onclick=()=>refreshDb(false);
 /* Simpan blob: ke folder pilihan kalau ada izin, kalau tidak jatuh ke download biasa */
-/* Simpan banyak file sekaligus. Kalau folder pilihan bisa dipakai: buat folder tanggal (dd-mm-yyyy) di dalamnya lalu masukkan semua file ke situ.
+/* Simpan banyak file sekaligus. Kalau folder pilihan bisa dipakai: buat folder tanggal dan jam (dd-mm-yyyy_jj-mm) di dalamnya lalu masukkan semua file ke situ.
    Kalau tidak bisa (belum pilih folder, izin ditolak, browser tidak mendukung, atau gagal menulis): kembali ke cara awal, download 1 file ZIP
    (opt.single: kalau cuma 1 file, download file itu langsung). files: [{name,bytes:Uint8Array,type}] */
-const tglFolder=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}`;
+const tglFolder=d=>`${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`;   /* dd-mm-yyyy_jj-mm, sama seperti nama ZIP */
 async function saveFiles(files,dir,d,opt){
  opt=opt||{};
  if(dir){
