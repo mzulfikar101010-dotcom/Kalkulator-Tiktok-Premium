@@ -1066,7 +1066,8 @@ const canDir=typeof window.showDirectoryPicker==='function';
 /* Tiga folder terpisah: hasil convert (ZIP), keterangan saja (ZIP), dan daftar keseluruhan (PDF). Yang kosong ikut folder ZIP. */
 const DIRS={zip:null,info:null,infopg:null,overall:null};
 const DIR_KV={zip:'dir',info:'dir_info',infopg:'dir_infopg',overall:'dir_overall'};
-const DIR_LABEL={zip:'Hasil convert (ZIP otomatis saat convert) dan Simpan ZIP',info:'Simpan keterangan saja (ZIP)',infopg:'Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+const DIR_LABEL={zip:'Simpan ZIP (resi tiap packer)',info:'Simpan keterangan saja (ZIP)',infopg:'Simpan halaman informasi saja (ZIP)',overall:'Daftar pengambilan keseluruhan (PDF)'};
+/* Tombol Convert menjalankan keempat penyimpanan ini otomatis, masing-masing ke folder di atas. Yang belum dipilih ikut folder ZIP. */
 async function dirReady(kind,ask){
  const h=DIRS[kind]||(kind!=='zip'?DIRS.zip:null);
  if(!h)return null;
@@ -1615,11 +1616,11 @@ async function convertAll(){
  if(!pend.length)return;
  const miss=missingList().filter(x=>x.st==='none'||x.st==='kosong');
  if(miss.length&&!confirm(`${miss.length} paket belum ada (atau belum terisi) di database, jadi halaman rincian barangnya tidak bisa dibuat dan tidak masuk daftar keseluruhan.\n\nLanjut convert tanpa itu? Pilih Batal untuk melengkapi dulu.`))return;
- resetSaved('zip');
- /* Izin folder diminta di awal, selagi tombol baru diketuk. Hasil convert dan halaman informasi disimpan otomatis dalam 1 file ZIP. */
- const dirPdf=await dirReady('zip',true);
+ resetSaved();
+ /* Convert = menekan keempat tombol simpan sekaligus. Izin ke semua folder diminta di awal, selagi tombol baru diketuk (sebelum proses panjang). */
+ for(const k of['zip','info','infopg','overall'])await dirReady(k,true);
  S.cbusy=true;updSummary();
- const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date(),fresh=[];
+ const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();let ok=false;
  try{
   for(const[k,[o,i]]of pend.entries()){
    const r=await buildRapi(ctx,o.gs,o.cfg.packer.trim(),S.imgs,S.foot,(d,t)=>{const b=$('#cbar');b.hidden=false;b.firstElementChild.style.width=(((k+d/t)/pend.length)*100)+'%';msg('#cst',`File ${k+1} dari ${pend.length}: resi ${d} dari ${t}...`);},
@@ -1627,25 +1628,29 @@ async function convertAll(){
    const used=new Set(parts.filter(p=>p.cfg.res).map(p=>p.cfg.res.name));
    const name=used.has(r.fname)?r.fname.replace(/\.pdf$/i,`_${i+1}.pdf`):r.fname;
    o.cfg.res={url:URL.createObjectURL(new Blob([r.bytes],{type:'application/pdf'})),name,total:r.total,tight:r.tight,nospot:r.nospot};
-   fresh.push({name,bytes:r.bytes});
    refreshAct(o,i);
    await sleep(0);
   }
-  const infoFiles=await buildInfoFiles(ctx,now,new Set(pend.map(([o])=>packerKey(o))),(n,t,pk)=>msg('#cst',`Membuat halaman informasi ${n} dari ${t} (${pk})...`));
-  const jobs=fresh.map(f=>({name:f.name,bytes:f.bytes,type:'application/pdf'})),infoJobs=[];
-  for(const f of infoFiles){
-   msg('#cst',`Membuat gambar JPG halaman informasi ${infoJobs.length+1} dari ${infoFiles.length}...`);
-   infoJobs.push({name:f.name.replace(/\.pdf$/i,'.jpg'),bytes:await pdfToJpg(f.bytes),type:'image/jpeg'});
-  }
-  msg('#cst','Menyimpan file...');
-  const dNow=new Date(),res=[await saveFiles([...jobs,...infoJobs],dirPdf,dNow)];
-  const tot=jobs.length+infoJobs.length,rinci=`${fresh.length} hasil convert + ${infoFiles.length} halaman informasi (JPG)`;
-  const hasil=res.map(saveMsg).join('; ')+` (${rinci}).`;
-  msg('#cst',`Selesai: ${pend.length} file dirapikan. ${hasil} Tekan Tampilkan untuk membuka semuanya di tab baru.`);
-  toast(`${tot} file telah tersimpan dalam 1 ZIP`,4500);
-  setSaved('zip',true);
+  ok=true;
  }catch(e){console.error(e);msg('#cst','Convert gagal: '+(e.message||e),1);}
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
+ if(!ok)return;
+ /* Jalankan keempat penyimpanan berurutan, tiap satu ke foldernya sendiri. Satu gagal tidak menghentikan yang lain. */
+ const langkah=[
+  ['Resi tiap packer (ZIP)',()=>saveAll(S.parts.filter(o=>o.cfg.res).map(o=>({url:o.cfg.res.url,name:o.cfg.res.name})))],
+  ['Halaman keterangan (ZIP)',saveInfoZip],
+  ['Halaman informasi (ZIP)',saveInfoPageZip],
+  ['Daftar keseluruhan (PDF)',saveOverall]
+ ],hasil=[];let gagal=0;
+ for(const[judul,fn]of langkah){
+  try{await fn();}catch(e){console.error(e);msg('#cst',String((e&&e.message)||e),1);}
+  const el=$('#cst'),w=el.classList.contains('w');
+  if(w)gagal++;
+  hasil.push((w?'Gagal. ':'')+judul+': '+el.textContent);
+ }
+ msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n'),gagal>0);
+ $('#cst').style.whiteSpace='pre-line';
+ toast(gagal?`${gagal} penyimpanan gagal, lihat keterangan`:'Semua file sudah tersimpan',4500);
 }
 $('#cgo').onclick=convertAll;
 $('#ctk').onclick=()=>{
