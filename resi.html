@@ -156,7 +156,7 @@ button.p.done::after{color:#b7f0c8}
 <header class="appbar">
  <div class="appbar-in">
   <a class="brand" href="index.html"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><span>Paket Jajan</span></a>
-  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html" class="on" aria-current="page">Print Resi</a></nav>
+  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html" class="on" aria-current="page">Print Resi</a><a href="gaji.html">Gaji</a></nav>
   <div class="grp">
    <button class="dbpill" id="dbbtn" type="button" data-s=""><i></i><span id="dbtxt">Database</span></button>
    <button class="b t" id="inst" type="button" hidden>Instal</button>
@@ -1608,6 +1608,24 @@ function overallData(){
  const nd=needsOf(S.parts.flatMap(o=>o.gs));
  return{rows:tableRows(nd.rows),note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''};
 }
+/* Catat gaji tiap file ke sheet "Gaji" di Google Sheets (dilihat di halaman Gaji). ID catatan dibuat dari daftar Order ID,
+   jadi convert ulang file yang sama tidak menggandakan gaji. Kalau gagal terkirim, disimpan di antrean perangkat (gj-pend)
+   dan dikirim otomatis dari halaman Gaji. */
+const hashStr=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36);};
+async function catatGaji(pend,now){
+ const tgl=`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`,ent=[];
+ pend.forEach(([o])=>{
+  const t=infoTot(o.gs),ids=o.items.map(it=>String(it.oid||'')+'|'+String(it.resi||'')).sort().join(',');
+  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`,tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
+ });
+ try{
+  const r=await rpcAman('gajiSimpan',{entries:ent,lewatiAda:true});
+  return `${r.jumlah} catatan baru dikirim ke Google Sheets`+(r.dilewati?`, ${r.dilewati} sudah ada (tidak digandakan)`:'')+'.';
+ }catch(e){
+  const q=LSG('gj-pend',[]);q.push({t:'s',lewati:true,entries:ent});LSS('gj-pend',q);
+  return `belum terkirim (${(e&&e.message)||e}). Tersimpan di perangkat ini dan dikirim otomatis dari halaman Gaji.`;
+ }
+}
 async function convertAll(){
  if(S.cbusy)return;
  const parts=S.parts,bad=parts.findIndex(o=>!o.cfg.packer.trim());
@@ -1635,6 +1653,8 @@ async function convertAll(){
  }catch(e){console.error(e);msg('#cst','Convert gagal: '+(e.message||e),1);}
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
  if(!ok)return;
+ msg('#cst','Mencatat gaji packer...');
+ const gajiInfo=await catatGaji(pend,now);
  /* Jalankan keempat penyimpanan berurutan, tiap satu ke foldernya sendiri. Satu gagal tidak menghentikan yang lain. */
  const langkah=[
   ['Resi tiap packer (ZIP)',()=>saveAll(S.parts.filter(o=>o.cfg.res).map(o=>({url:o.cfg.res.url,name:o.cfg.res.name})))],
@@ -1648,7 +1668,7 @@ async function convertAll(){
   if(w)gagal++;
   hasil.push((w?'Gagal. ':'')+judul+': '+el.textContent);
  }
- msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n'),gagal>0);
+ msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n')+'\nGaji packer: '+gajiInfo,gagal>0);
  $('#cst').style.whiteSpace='pre-line';
  toast(gagal?`${gagal} penyimpanan gagal, lihat keterangan`:'Semua file sudah tersimpan',4500);
 }
