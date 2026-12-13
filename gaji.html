@@ -266,13 +266,23 @@ function parts(e,signed){
  return [['reguler',e.reg],['KG bubble',e.bub],['sabun',e.sab]].filter(x=>x[1]!==0)
   .map(([n,v])=>signed?`${v>0?'+':'\u2212'}${Math.abs(v)} ${n}`:`${Math.abs(v)} ${n}`).join(signed?', ':' + ');
 }
+/* Tanggal dari Sheets kadang kembali bukan "yyyy-mm-dd" (ISO panjang, dd/mm/yyyy, dll): ubah ke yyyy-mm-dd, kosong kalau tidak terbaca */
+function tglNorm(v){
+ const t=String(v==null?'':v).trim();if(!t)return '';
+ if(/^\d{4}-\d{2}-\d{2}$/.test(t))return t;
+ let m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+ if(m)return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+ const d=new Date(t);return isNaN(d)?'':ymd(d);
+}
+const hariTgl=s=>{const d=parse(s);return `${HARI[d.getDay()]} tgl ${d.getDate()}`;};
 function desc(e,rowTgl){
  const p=parts(e),neg=(e.reg+e.bub+e.sab)<0;
  if(e.jenis==='Bantu')return neg?`${p} dibantu ${e.lawan}`:`bantu packing ${p} dari ${e.lawan}`;
  if(e.jenis==='Besok'){
-  if(!neg)return `${p} sisa dari tgl ${parse(e.lawan).getDate()}`;
-  const dd=parse(e.lawan).getDate();
-  return e.lawan===addDays(rowTgl,1)?`${p} dipacking besok (tgl ${dd})`:`${p} dipacking tgl ${dd}`;
+  const lw=tglNorm(e.lawan),dd=lw?hariTgl(lw):null;
+  if(!neg)return dd?`${p} sisa dari ${dd}`:`${p} sisa dari hari sebelumnya`;
+  if(!dd)return `${p} dipacking di hari lain`;
+  return lw===addDays(rowTgl,1)?`${p} dipacking besok (${dd})`:`${p} dipacking ${dd}`;
  }
  if(e.jenis==='Koreksi')return `koreksi ${parts(e,true)}`;
  return e.jenis==='Manual'?'ditambah manual':'';
@@ -288,13 +298,13 @@ function noteLines(r){
  return out;
 }
 function waText(r){
- const L=[`*${r.nama} tgl ${parse(r.tgl).getDate()}*`];
+ const L=[`*${r.nama} ${hariTgl(r.tgl)}*`];
  [['Paket Reguler',r.reg,r.tr,r.aReg],['Paket KG bubble',r.bub,r.tb,r.aBub],['Paket sabun',r.sab,r.ts,r.aSab]].forEach(([n,c,rt,a])=>{
-  if(c>0)L.push(Math.round(c*rt)===Math.round(a)?`${n} ${c} x ${rt} = ${Math.round(a)}`:`${n} ${c} = ${Math.round(a)}`);
+  if(c>0)L.push(Math.round(c*rt)===Math.round(a)?`${n} ${c} x ${fmtRp(rt)} = ${fmtRp(a)}`:`${n} ${c} = ${fmtRp(a)}`);
  });
  const nt=noteLines(r);
  if(nt.length)L.push('','Catatan:',...nt.map(x=>'- '+x));
- L.push('',`*Total Gaji = ${Math.round(r.amt)}*`);
+ L.push('',`*Total Gaji = ${fmtRp(r.amt)}*`);
  return L.join('\n');
 }
 /* Satu packer, banyak tanggal: digabung jadi satu laporan WhatsApp, dipisah garis, ditutup total keseluruhan */
@@ -302,7 +312,7 @@ const GARIS='-'.repeat(37);
 function waGabung(rs){
  rs=rs.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl));
  const tot=rs.reduce((a,r)=>a+r.amt,0);
- return rs.map(r=>waText(r)+'\n\n'+GARIS).join('\n\n')+'\n\n*TOTAL KESELURUHAN*  : '+fmtRp(tot).replace('Rp','Rp ');
+ return rs.map(r=>waText(r)+'\n\n'+GARIS).join('\n\n')+'\n\n*TOTAL KESELURUHAN*  : '+fmtRp(tot);
 }
 async function salin(t,pesan){
  try{await navigator.clipboard.writeText(t);}
