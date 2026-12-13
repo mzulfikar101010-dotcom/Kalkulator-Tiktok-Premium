@@ -416,7 +416,7 @@ function render(){
   const sum=rs.reduce((a,r)=>a+r.amt,0);
   return `<section class="day"><div class="dh"><b>${dlong(d)}</b><span class="chip2">${rs.length} packer</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copyday="${d}" title="Salin teks WhatsApp semua packer hari ini" aria-label="Salin semua">${IC.copy}</button></div>
    <div class="cols"><div>Nama</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Total</div><div></div></div>
-   ${rs.map(rowHtml).join('')}</section>`;
+   ${rs.map(r=>rowHtml(r)).join('')}</section>`;
  }).join('');
 }
 function cellHtml(l,c,a,d){
