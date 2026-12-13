@@ -17,6 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Kalkulator", "url": "./index.html" },
-    { "name": "Print Resi", "url": "./resi.html" }
+    { "name": "Print Resi", "url": "./resi.html" },
+    { "name": "Cek Orderan", "url": "./cek.html" }
   ]
 }

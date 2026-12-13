@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paket Jajan · Cek Orderan</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0}
+main{max-width:1040px;margin:0 auto;padding:18px 14px 64px}
+[hidden]{display:none!important}
+.cardx{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:14px}
+.cardx h2{font:600 17px var(--font);margin:0 0 4px;display:flex;gap:10px;align-items:center}
+.cardx h2 .n{width:24px;height:24px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;font-size:13px;flex:none}
+.sub{color:var(--mute);font-size:13.5px;margin:0 0 14px;line-height:1.5}
+.msg{margin:12px 0 0;color:var(--mute);font-size:13.5px}.msg.w{color:var(--warn)}.msg.e{color:var(--err)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:30px 14px;text-align:center;color:var(--mute);cursor:pointer;transition:.15s;background:var(--bg)}
+.drop.on,.drop:hover,.drop:focus-visible{border-color:var(--acc);background:var(--acc-soft);outline:none}
+.drop b{color:var(--ink);font-size:15px}.drop small{display:block;margin-top:6px}
+ul{list-style:none;margin:12px 0 0;padding:0}
+li.f{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line-2);font-size:14px}
+li.f span.n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.f small{color:var(--mute)}
+button{font:600 14px var(--font);border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 18px;cursor:pointer}
+button:hover{background:var(--line-2)}
+button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 35%,transparent);outline-offset:2px}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-size:15px;padding:11px 24px}
+button.p:hover{filter:brightness(1.12);background:var(--acc)}
+button.x{padding:5px 12px;border-color:transparent;color:var(--mute);background:transparent;font-size:13px}
+button.x:hover{background:var(--line-2)}
+button:disabled{opacity:.45;cursor:not-allowed;filter:none}
+input[type=password]{width:100%;font:400 15px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input[type=password]:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.tag{display:inline-flex;align-items:center;background:var(--line-2);color:var(--mute);font-weight:600;font-size:12px;padding:3px 10px;border-radius:999px}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat div{background:var(--bg);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font:600 26px/1.1 var(--font)}
+.stat span{color:var(--mute);font-size:12.5px}
+.prod{padding:12px 0;border-top:1px solid var(--line-2)}
+.prod:first-of-type{border-top:0}
+.prod .top{display:flex;gap:12px;align-items:flex-start}
+.prod .t{flex:1;min-width:0}
+.prod .t b{display:block;overflow-wrap:anywhere;font-weight:600;font-size:14.5px}
+.prod .t .l{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;color:var(--mute);font-size:13px}
+.prod .big{font:600 22px/1 var(--font);text-align:right;flex:none}
+.prod .big small{display:block;font:400 12px var(--font);color:var(--mute);margin-top:4px}
+details.isi{margin-top:8px}
+details.isi summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;list-style:none}
+details.isi summary::-webkit-details-marker{display:none}
+details.isi summary::before{content:"\25B8  "}
+details.isi[open] summary::before{content:"\25BE  "}
+.isil{margin:8px 0 0;padding:8px 12px;background:var(--bg);border-radius:10px;font-size:13px}
+.isil div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.isil div span:last-child{color:var(--mute);white-space:nowrap}
+.pt{width:100%;border-collapse:collapse;font-size:14.5px}
+.pt th{background:#333;color:#fff;font-weight:600;text-align:left;padding:9px 12px;font-size:13px}
+.pt th:first-child{border-radius:10px 0 0 0;width:52px;text-align:right}.pt th:last-child{border-radius:0 10px 0 0;text-align:right}
+.pt td{padding:10px 12px;border-bottom:1px solid var(--line-2);vertical-align:top}
+.pt td:first-child{text-align:right;color:var(--mute);width:52px}
+.pt td:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.pt td small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+.alert{margin:12px 0 0}
+#tbl{margin-top:12px}
+.dbpill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px 6px 11px;font:600 13px var(--font);color:var(--mute);cursor:pointer}
+.dbpill i{width:9px;height:9px;border-radius:50%;background:#bbb}
+.dbpill[data-s=ok] i{background:var(--ok)}.dbpill[data-s=err] i{background:var(--err)}.dbpill[data-s=loading] i{background:#f9ab00;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.3}}
+.bar{height:6px;background:var(--line-2);border-radius:4px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .1s}
+.lockov{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-items:center;padding:20px}
+.lockc{background:#fff;border:1px solid var(--line);border-radius:18px;padding:30px 26px;width:100%;max-width:380px;text-align:center;box-shadow:var(--sh)}
+.lockc svg{width:44px;height:44px;color:var(--acc)}.lockc h2{margin:12px 0 4px;font:600 21px var(--font)}.lockc p{margin:0 0 18px;color:var(--mute);font-size:14px}
+.lockc input{text-align:center;letter-spacing:.08em}.lockc button{width:100%;margin-top:12px}
+.err{color:var(--err);font-size:13px;min-height:18px;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translate(-50%,20px);opacity:0;background:#323232;color:#fff;padding:12px 18px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;max-width:90%;text-align:center;z-index:70}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:520px){.stat b{font-size:22px}.prod .big{font-size:19px}}
+</style>
+<link rel="stylesheet" href="tema.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body class="resi">
+<header class="appbar">
+ <div class="appbar-in">
+  <a class="brand" href="index.html"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><span>Paket Jajan</span></a>
+  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html">Print Resi</a><a href="cek.html" class="on" aria-current="page">Cek Orderan</a><a href="gaji.html">Gaji</a></nav>
+  <div class="grp">
+   <button class="dbpill" id="dbbtn" type="button" data-s=""><i></i><span id="dbtxt">Database</span></button>
+   <button class="b t" id="inst" type="button" hidden>Instal</button>
+   <button class="ibtn" id="reset" type="button" title="Mulai ulang" aria-label="Mulai ulang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+   <button class="ibtn" id="lockbtn" type="button" title="Kunci aplikasi" aria-label="Kunci aplikasi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  </div>
+ </div>
+</header>
+
+<main id="appmain">
+<section class="cardx">
+ <h2><span class="n">1</span>Upload PDF Packing List</h2>
+ <p class="sub">Dari TikTok Shop: file <b>Packing slip</b> (satu halaman per pesanan). Boleh banyak file sekaligus. Ini hanya untuk mengecek: tidak ada yang disimpan ke spreadsheet dan semua diproses di perangkatmu.</p>
+ <div class="drop" id="dz" tabindex="0" role="button"><b>Tarik file PDF ke sini</b> atau klik untuk memilih<small>Packing slip boleh sekaligus atau satu per satu.</small></div>
+ <input type="file" id="fi" accept="application/pdf" multiple hidden>
+ <ul id="fl"></ul>
+ <div class="bar" id="pbar" hidden><i></i></div>
+ <p class="msg" id="pm" hidden></p>
+</section>
+
+<div id="res" hidden>
+ <section class="cardx">
+  <h2><span class="n">2</span>Daftar pengambilan barang</h2>
+  <p class="sub" id="rsub"></p>
+  <div class="stat" id="stat"></div>
+  <div id="warn"></div>
+  <div id="tbl"></div>
+  <div class="acts" style="margin-top:16px"><button class="p" id="dl" type="button">Unduh daftar (PDF)</button></div>
+  <p class="msg" id="dm" hidden></p>
+ </section>
+ <section class="cardx">
+  <h2><span class="n">3</span>Paket yang dipesan</h2>
+  <p class="sub">Jumlah paket per jenis, lengkap dengan isinya sesuai database.</p>
+  <div id="pk"></div>
+ </section>
+</div>
+</main>
+
+<!-- Kunci -->
+<div class="lockov" id="lkov" hidden>
+ <form class="lockc" id="lkform" autocomplete="off">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  <h2>Paket Jajan</h2><p>Aplikasi terkunci. Masukkan kunci yang sama dengan Kalkulator.</p>
+  <input type="password" id="lkin" placeholder="Kunci" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+  <button class="p" id="lkbtn" type="submit">Buka</button>
+  <div class="err" id="lkerr" role="alert" style="text-align:center"></div>
+ </form>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $=s=>document.querySelector(s),norm=s=>String(s==null?'':s).replace(/\s+/g,' ').trim();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const simp=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+const pad2=n=>String(n).padStart(2,'0');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const OK=/[^\x20-\x7E\u00A0-\u00FF]/g,clean=s=>String(s==null?'':s).replace(OK,'');
+
+/* ================= Database paket (sama dengan Kalkulator dan Print Resi) ================= */
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyCpjgghDCIyRLge3o-Jx3HhdUVkG68ANhFo4lu-zBeEoEXHkWXtbou8yLV-nv3lnP6yQ/exec';
+const LSG=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
+const LSS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const CONN={url:SCRIPT_URL,kunci:LSG('pj-kunci','')};
+const DB={items:LSG('pj-items',[]),pakets:LSG('pj-paketdb',[]),state:'',err:'',ts:LSG('rr_dbts',0)};
+if(!Array.isArray(DB.items))DB.items=[];if(!Array.isArray(DB.pakets))DB.pakets=[];
+const ALIAS=LSG('rr_alias',{});   /* nama di resi -> id paket (disamakan lewat halaman Print Resi) */
+const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0});
+async function rpc(aksi,data){
+ if(!CONN.url)throw new Error('Alamat Apps Script belum diisi.');
+ let res,j;
+ try{res=await fetch(CONN.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({aksi,kunci:CONN.kunci||''},data||{}))});}
+ catch(e){throw new Error('Tidak bisa terhubung. Cek internet.');}
+ try{j=await res.json();}catch(e){throw new Error('Jawaban bukan dari Apps Script. Pastikan akses deployment diset ke "Siapa saja".');}
+ if(!j.ok){const er=new Error(j.error||'Gagal.');er.kode=j.kode||'';throw er;}
+ return j;
+}
+async function rpcAman(aksi,data){
+ try{return await rpc(aksi,data);}
+ catch(e){if(e.kode==='KUNCI')showLock('Kunci tidak berlaku lagi. Masukkan kunci yang baru.');throw e;}
+}
+let PIDX=null;
+function afterDb(){PIDX=null;updDb();if(S.files.length)render();}
+async function refreshDb(silent){
+ if(!CONN.kunci)return false;
+ DB.state='loading';updDb();
+ try{
+  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);
+  const b=await rpcAman('paketList');DB.pakets=Array.isArray(b.pakets)?b.pakets:[];
+  DB.pakets.forEach(p=>{if(p.data&&p.nama)p.data.nama=p.nama;});
+  LSS('pj-items',DB.items);LSS('pj-paketdb',DB.pakets);
+  DB.ts=Date.now();LSS('rr_dbts',DB.ts);DB.state='ok';DB.err='';
+ }catch(e){DB.state='err';DB.err=e.message;if(!silent)toast(e.message);}
+ afterDb();return DB.state==='ok';
+}
+function updDb(){
+ const b=$('#dbbtn');if(!b)return;
+ const n=DB.pakets.length;
+ b.dataset.s=DB.state||(n?'ok':'');
+ $('#dbtxt').textContent=DB.state==='loading'?'Memuat database…':DB.state==='err'?'Database gagal dimuat':(n?`${n} paket`:'Database kosong');
+ b.title=DB.state==='err'?DB.err:'Klik untuk muat ulang database paket dan barang dari spreadsheet';
+}
+let toastT=0;
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),ms||3200);}
+
+/* ================= Mencocokkan nama paket di packing slip dengan database ================= */
+function parseNm(n){const s=simp(n),m=/^(.*?)paket0*(\d+)$/.exec(s);return m?{base:m[1],no:+m[2]}:{base:s,no:null};}
+function pkIndex(){
+ if(!PIDX)PIDX=DB.pakets.map(p=>Object.assign({p},parseNm(p.nama||(p.data&&p.data.nama)||'')));
+ return PIDX;
+}
+function findPk(name){
+ const al=ALIAS[simp(name)];
+ if(al){const r=DB.pakets.find(p=>p.id===al);if(r)return r;}
+ const t=parseNm(name);if(!t.base)return null;
+ let best=null,bs=-1;
+ for(const e of pkIndex()){
+  if(e.no!==t.no)continue;
+  let sc=-1;
+  if(e.base===t.base)sc=1000;
+  else if(Math.min(e.base.length,t.base.length)>=15&&(e.base.includes(t.base)||t.base.includes(e.base)))sc=500-Math.abs(e.base.length-t.base.length);
+  if(sc>bs){bs=sc;best=e.p;}
+ }
+ return best;
+}
+const pkItems=rec=>(rec&&rec.data&&rec.data.items)||[];
+function pkgNeeds(rec){const m=new Map();pkItems(rec).forEach(x=>{const k=String(x.n).trim();if(k)m.set(k,(m.get(k)||0)+1);});return m;}
+const itemInfo=n=>{n=String(n||'').trim().toLowerCase();return DB.items.find(i=>i.nama.toLowerCase()===n)||null;};
+function pkStatus(name){
+ const rec=findPk(name);
+ if(!rec)return{st:'none'};
+ const n=pkItems(rec).length;
+ return n?{st:'ok',rec,n}:{st:'kosong',rec,n:0};
+}
+function fmtDus(pcs,isi){
+ if(!(isi>1))return pcs+' Pcs';
+ const d=Math.floor(pcs/isi),r=pcs-d*isi,a=[];
+ if(d)a.push(d+' Dus');
+ if(r||!d)a.push(r+' Pcs');
+ return a.join(' ');
+}
+
+/* Etalase bervarian (Paket 1, Paket 2, ...): pengaturannya dibaca dari Print Resi */
+function vGroups(){
+ const j=LSG('rr_var_groups',null);
+ if(Array.isArray(j)){const g=j.filter(x=>x&&x.id&&typeof x.name==='string');if(g.length)return g;}
+ let name='JAJAN TOPLES LEBARAN SPESIAL CAMPUR Chocolate Food Snack Toples Makanan';
+ const c=LSG('rr_var_cfg',null);if(c&&c.name)name=String(c.name);
+ return[{id:'g0',name}];
+}
+function vFind(name){
+ const a=simp(name);if(!a)return null;
+ let best=null,bs=-1;
+ vGroups().forEach(g=>{
+  const b=simp(g.name);if(!b)return;
+  let sc=-1;
+  if(a===b)sc=1000;
+  else if(Math.min(a.length,b.length)>=20&&(a.includes(b)||b.includes(a)))sc=500-Math.abs(a.length-b.length);
+  if(sc>bs){bs=sc;best=g;}
+ });
+ return best;
+}
+function prodOf(l){
+ const n=norm(l.name),sk=norm(l.sku||''),sks=simp(sk);
+ const g=(sk&&sks!=='default')?vFind(n):null;
+ if(g){const m=/^paket0*(\d+)$/.exec(sks);return{key:n.toLowerCase()+'|'+sks,name:n+' - '+(m?'Paket '+(+m[1]):sk)};}
+ return{key:n.toLowerCase(),name:n};
+}
+
+/* ================= Membaca PDF Packing List ================= */
+function chunks(items){
+ const raw=items.filter(x=>x.str&&x.str.trim()).map(x=>({s:x.str,x:x.transform[4],y:x.transform[5],w:x.width||0,h:Math.abs(x.height||x.transform[3])||8}));
+ raw.sort((a,b)=>b.y-a.y);
+ const lines=[];
+ for(const r of raw){const L=lines.find(l=>Math.abs(l.y-r.y)<2.5);L?L.t.push(r):lines.push({y:r.y,t:[r]});}
+ const out=[];
+ for(const L of lines){
+  L.t.sort((a,b)=>a.x-b.x);let c=null;
+  for(const r of L.t){
+   const gap=c?r.x-(c.x+c.w):0;
+   if(c&&gap<c.h*0.7){
+    const sp=/\s$/.test(c.s)||/^\s/.test(r.s)||gap<c.h*0.12?'':' ';
+    c.s+=sp+r.s;c.w=r.x+r.w-c.x;
+   }else{if(c)out.push(c);c={...r};}
+  }
+  if(c)out.push(c);
+ }
+ return out.map(c=>({...c,s:c.s.trim()})).filter(c=>c.s);
+}
+/* Satu halaman -> {oid,lines:[{name,sku,qty}],total} atau null kalau bukan Packing List */
+function parsePageItems(items){
+ const its=chunks(items);
+ const full=its.slice().sort((a,b)=>b.y-a.y||a.x-b.x).map(i=>i.s).join(' ');
+ if(!/Packing\s*List/i.test(full))return null;
+ const mo=/Order\s*ID\s*:?\s*(\d{8,})/i.exec(full);if(!mo)return null;
+ const hd=its.find(i=>/^Product\s*Name$/i.test(i.s));if(!hd)return null;
+ const same=re=>its.find(i=>Math.abs(i.y-hd.y)<3&&re.test(i.s));
+ const hs=same(/^SKU$/i),hq=same(/^Qty$/i);
+ if(!hs||!hq)return null;
+ const hss=same(/^Seller\s*SKU$/i),skuX=hs.x-4,selX=hss?hss.x-4:hq.x-60,qtyX=hq.x-30;
+ /* isi tabel: di bawah judul kolom, di atas "Qty Total" / Order ID di kaki halaman */
+ const below=its.filter(i=>i.y<hd.y-3);
+ const cutY=Math.max(-1e9,...below.filter(i=>/Qty\s*Total/i.test(i.s)||/^Order\s*ID/i.test(i.s)).map(i=>i.y));
+ const body=below.filter(i=>i.y>cutY+2);
+ const ys=[];body.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{const L=ys.find(l=>Math.abs(l.y-i.y)<2.5);L?L.t.push(i):ys.push({y:i.y,t:[i]});});
+ const rows=[];let cur=null;
+ for(const L of ys){
+  const p={n:[],s:[],q:null};
+  L.t.sort((a,b)=>a.x-b.x).forEach(i=>{
+   if(i.x>=qtyX&&/^\d+$/.test(i.s))p.q=+i.s;
+   else if(i.x>=selX)return;               /* Seller SKU tidak dipakai */
+   else if(i.x>=skuX)p.s.push(i.s);
+   else p.n.push(i.s);
+  });
+  if(p.q!=null){
+   if(!(cur&&cur.qty==null)){cur={n:[],s:[],qty:null};rows.push(cur);}
+   cur.qty=p.q;
+  }else if(!cur){cur={n:[],s:[],qty:null};rows.push(cur);}
+  cur.n.push(...p.n);cur.s.push(...p.s);
+ }
+ const mt=/Qty\s*Total\s*:?\s*(\d+)/i.exec(full),total=mt?+mt[1]:null;
+ const lines=rows.map(r=>({name:norm(r.n.join(' ')),sku:norm(r.s.join(' ')),qty:r.qty})).filter(l=>l.name);
+ if(lines.length===1&&lines[0].qty==null)lines[0].qty=total!=null?total:1;
+ lines.forEach(l=>{if(l.qty==null)l.qty=1;});
+ return{oid:mo[1],lines,total};
+}
+
+/* ================= State ================= */
+const S={files:[],uid:0,busy:false};
+async function parseFile(f,onProg){
+ const bytes=new Uint8Array(await f.arrayBuffer());
+ const doc=await pdfjsLib.getDocument({data:bytes}).promise;
+ const orders=[],seen=new Set(),warns=[];let pages=0,skipped=0,dup=0;
+ try{
+  let prev=null;
+  for(let i=1;i<=doc.numPages;i++){
+   if(onProg)onProg(i,doc.numPages);
+   const p=await doc.getPage(i),r=parsePageItems((await p.getTextContent()).items);
+   if(!r){skipped++;continue;}
+   pages++;
+   /* halaman lanjutan dengan Order ID sama (satu pesanan banyak baris): satukan */
+   if(prev&&prev.oid===r.oid){prev.lines=prev.lines.concat(r.lines);if(prev.total!=null&&r.total!=null)prev.total+=r.total;continue;}
+   if(seen.has(r.oid)){dup++;continue;}
+   seen.add(r.oid);prev=r;orders.push(r);
+   if(i%25===0)await sleep(0);
+  }
+ }finally{try{doc.destroy();}catch(e){}}
+ orders.forEach(o=>{
+  const sum=o.lines.reduce((a,l)=>a+l.qty,0);
+  if(o.total!=null&&o.total!==sum)warns.push(`Pesanan ${o.oid}: jumlah baris ${sum}, tertulis Qty Total ${o.total}`);
+  if(!o.lines.length)warns.push(`Pesanan ${o.oid}: tidak ada baris produk terbaca`);
+ });
+ return{id:++S.uid,name:f.name,orders,pages,skipped,dup,warns};
+}
+
+/* ================= Hitung ================= */
+function aggregate(){
+ const seen=new Set(),groups=new Map(),warns=[];let orders=0,dups=0,pak=0;
+ S.files.forEach(f=>{
+  f.warns.forEach(w=>warns.push(w));
+  f.orders.forEach(o=>{
+   if(seen.has(o.oid)){dups++;return;}
+   seen.add(o.oid);orders++;
+   o.lines.forEach(l=>{
+    const pr=prodOf(l);let g=groups.get(pr.key);
+    if(!g){g={key:pr.key,name:pr.name,orders:0,qty:0};groups.set(pr.key,g);}
+    g.orders++;g.qty+=l.qty;pak+=l.qty;
+   });
+  });
+ });
+ return{gs:[...groups.values()],orders,dups,pak,warns,dupFile:S.files.reduce((a,f)=>a+f.dup,0)};
+}
+/* Barang yang harus diambil: urutan sesuai kemunculan pertama */
+function needs(gs){
+ const rows=new Map(),miss=[],lost=new Set();
+ gs.forEach(g=>{
+  const s=pkStatus(g.name);
+  if(s.st!=='ok'){miss.push({g,st:s.st});return;}
+  pkgNeeds(s.rec).forEach((c,nm)=>{rows.set(nm,(rows.get(nm)||0)+c*g.qty);if(!itemInfo(nm))lost.add(nm);});
+ });
+ return{rows,miss,lost:[...lost]};
+}
+function tableRows(rows){
+ const out=[];let n=0;
+ rows.forEach((pcs,nm)=>{const it=itemInfo(nm);out.push({no:++n,nama:nm,txt:fmtDus(pcs,it?it.isi:0),pcs,isi:it?it.isi:0});});
+ return out;
+}
+
+/* ================= Tampilan ================= */
+function render(){
+ $('#fl').innerHTML=S.files.map(f=>`<li class="f"><span class="n">${esc(f.name)}</span><small>${f.orders.length} pesanan</small><button class="x" data-rm="${f.id}" type="button" aria-label="Hapus ${esc(f.name)}">Hapus</button></li>`).join('');
+ const R=$('#res');
+ if(!S.files.length){R.hidden=true;return;}
+ const A=aggregate(),N=needs(A.gs),rows=tableRows(N.rows);
+ R.hidden=false;
+ $('#rsub').textContent=`Dihitung dari ${A.orders} pesanan di ${S.files.length} file. Centang barang yang sudah diambil di PDF yang diunduh.`;
+ $('#stat').innerHTML=`<div><b>${A.orders}</b><span>Pesanan</span></div><div><b>${A.pak}</b><span>Total paket</span></div><div><b>${rows.length}</b><span>Jenis barang</span></div>`;
+ let w='';
+ const loading=DB.state==='loading'&&!DB.pakets.length;
+ if(loading)w+=`<div class="alert"><div><b>Database masih dimuat</b>Daftar barang akan terisi setelah database selesai dimuat.</div></div>`;
+ else if(!DB.pakets.length)w+=`<div class="alert"><div><b>Database paket kosong</b>Tanpa database, isi paket tidak bisa dihitung. Klik tombol database di atas untuk memuat ulang, atau buka Kalkulator dulu.</div></div>`;
+ else if(N.miss.length)w+=`<div class="alert"><div><b>${N.miss.length} jenis paket belum ada di database, tidak ikut dihitung</b>${N.miss.map(m=>`${esc(m.g.name)} (${m.g.qty} paket)${m.st==='kosong'?', isi paket masih kosong':''}`).join('<br>')}<br>Tambahkan lewat halaman Print Resi (tombol "Tambahkan ke database"), lalu muat ulang di sini.</div></div>`;
+ if(N.lost.length)w+=`<div class="alert"><div><b>${N.lost.length} barang tidak ada di database barang</b>Jumlahnya ditampilkan dalam Pcs: ${N.lost.map(esc).join(', ')}</div></div>`;
+ if(A.dups||A.dupFile)w+=`<div class="alert"><div><b>${A.dups+A.dupFile} pesanan dobel dilewati</b>Order ID yang sama hanya dihitung sekali.</div></div>`;
+ if(A.warns.length)w+=`<div class="alert"><div><b>Perlu dicek</b>${A.warns.slice(0,8).map(esc).join('<br>')}${A.warns.length>8?`<br>dan ${A.warns.length-8} lainnya`:''}</div></div>`;
+ $('#warn').innerHTML=w;
+ $('#tbl').innerHTML=rows.length?`<table class="pt"><thead><tr><th>No</th><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.no}.</td><td>${esc(r.nama)}${r.isi>1?`<small>${r.pcs} pcs, isi ${r.isi} per dus</small>`:''}</td><td>${esc(r.txt)}</td></tr>`).join('')}</tbody></table>`:'<p class="msg">Belum ada barang yang bisa dihitung.</p>';
+ $('#dl').disabled=!rows.length;
+ /* daftar paket */
+ const gs=A.gs.slice().sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name));
+ $('#pk').innerHTML=gs.map(g=>{
+  const s=pkStatus(g.name);let tag,isi='';
+  if(loading)tag='<span class="tag">Memeriksa database…</span>';
+  else if(s.st==='ok'){
+   tag=`<span class="tag ok">Terhubung ke database &middot; ${s.n} pcs per paket</span>`;
+   const nd=pkgNeeds(s.rec);
+   isi=`<details class="isi"><summary>Lihat isi</summary><div class="isil">${[...nd].map(([nm,c])=>{const it=itemInfo(nm);return`<div><span>${esc(nm)}</span><span>${c} per paket &rarr; ${esc(fmtDus(c*g.qty,it?it.isi:0))}</span></div>`;}).join('')}</div></details>`;
+  }else tag=`<span class="tag warn">${s.st==='kosong'?'Isi paket masih kosong':'Belum ada di database'}</span>`;
+  return`<div class="prod"><div class="top"><div class="t"><b>${esc(g.name)}</b><span class="l"><span class="tag">${g.orders} pesanan</span>${tag}</span></div><div class="big">${g.qty}<small>paket</small></div></div>${isi}</div>`;
+ }).join('');
+}
+function msg(t,cls){const e=$('#pm');e.textContent=t||'';e.className='msg'+(cls?' '+cls:'');e.hidden=!t;}
+
+/* ================= Upload ================= */
+async function addFiles(list){
+ if(S.busy)return;
+ const fs=[...list].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
+ if(!fs.length){msg('Pilih file PDF.','w');return;}
+ S.busy=true;msg('');const bar=$('#pbar');bar.hidden=false;
+ const notes=[];
+ try{
+  for(const[k,f]of fs.entries()){
+   try{
+    const r=await parseFile(f,(i,n)=>{msg(`Membaca file ${k+1} dari ${fs.length}: halaman ${i} dari ${n}...`);bar.firstElementChild.style.width=((k+i/n)/fs.length*100)+'%';});
+    if(!r.orders.length){notes.push(`${f.name}: bukan Packing List (mungkin resi atau picking list), dilewati.`);continue;}
+    if(S.files.some(x=>x.name===f.name&&x.orders.length===r.orders.length&&x.orders[0].oid===r.orders[0].oid)){notes.push(`${f.name}: sudah ada, dilewati.`);continue;}
+    S.files.push(r);
+    if(r.skipped)notes.push(`${f.name}: ${r.skipped} halaman bukan packing list dilewati.`);
+   }catch(e){console.error(e);notes.push(`${f.name}: gagal dibaca (${(e&&e.message)||e}).`);}
+   render();await sleep(0);
+  }
+ }finally{S.busy=false;bar.hidden=true;bar.firstElementChild.style.width='0';}
+ msg(notes.join(' '),notes.length?'w':'');
+}
+const dz=$('#dz'),fi=$('#fi');
+dz.onclick=()=>fi.click();
+dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}};
+fi.onchange=()=>{addFiles(fi.files);fi.value='';};
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on');}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on');}));
+dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files)addFiles(e.dataTransfer.files);});
+$('#fl').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;S.files=S.files.filter(f=>f.id!==+b.dataset.rm);msg('');render();});
+$('#reset').onclick=()=>{if(S.files.length&&!confirm('Hapus semua file dan hasil cek?'))return;S.files=[];msg('');$('#dm').hidden=true;render();window.scrollTo({top:0});};
+
+/* ================= PDF daftar pengambilan ================= */
+function wrapTxt(font,t,size,max){
+ const out=[];let cur='';
+ for(const w of t.split(' ')){const n=cur?cur+' '+w:w;if(font.widthOfTextAtSize(n,size)>max&&cur){out.push(cur);cur=w;}else cur=n;}
+ if(cur)out.push(cur);return out;
+}
+/* Tabel yang sama dengan "Daftar Pengambilan Barang Keseluruhan" di Print Resi. o: {title, heading, cols, rows:[{no,nama,txt}], note} */
+function addTablePages(out,F,W,H,o){
+ const{bold,reg}=F,{rgb}=PDFLib,sc=W/595,m=Math.max(14,W*.055),aw=W-2*m;
+ const ds=Math.max(9,24*sc),fs=Math.max(8,13.9*sc),rh=fs*1.85,lw=Math.max(.6,1.1*sc);
+ const c1=aw*.047,c2=aw*.633,c4=aw*.05,xs=[m,m+c1,m+c1+c2,m+aw-c4,m+aw],cols=o.cols||['Nama Barang','Jumlah'];
+ let pg=null,y=0,first=true;
+ const header=cont=>{
+  pg=out.addPage([W,H]);y=H-m;
+  if(first&&o.title){
+   const ts=Math.max(11,24*sc);y-=ts*.85;
+   for(const l of wrapTxt(bold,clean(o.title),ts,aw)){pg.drawText(l,{x:m,y,size:ts,font:bold});y-=ts*1.25;}
+   y+=ts*.55;pg.drawLine({start:{x:m,y},end:{x:m+aw,y},thickness:Math.max(1.2,3*sc),color:rgb(0,0,0)});y-=ts*1.2;
+  }
+  y-=ds*.85;
+  pg.drawText(clean(o.heading)+(cont?' (lanjutan)':''),{x:m,y,size:ds,font:reg});
+  y-=ds*.9;
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,color:rgb(.2,.2,.2),borderColor:rgb(.1,.1,.1),borderWidth:lw});
+  const hy=y-rh+(rh-fs*.72)/2;
+  pg.drawText('No',{x:xs[0]+fs*.3,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
+  pg.drawText(cols[0],{x:xs[1]+fs*.4,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
+  pg.drawText(cols[1],{x:xs[2]+fs*.4,y:hy,size:fs,font:reg,color:rgb(1,1,1)});
+  {const cx=(xs[3]+xs[4])/2,cy=y-rh/2,u=rh*.2,ck=[[cx-u*1.1,cy+u*.05],[cx-u*.35,cy-u*.75],[cx+u*1.2,cy+u*.85]];
+   for(let q=0;q<2;q++)pg.drawLine({start:{x:ck[q][0],y:ck[q][1]},end:{x:ck[q+1][0],y:ck[q+1][1]},thickness:Math.max(1,rh*.075),color:rgb(1,1,1)});}
+  y-=rh;first=false;
+ };
+ const row=r=>{
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,borderColor:rgb(0,0,0),borderWidth:lw});
+  [xs[1],xs[2],xs[3]].forEach(x=>pg.drawLine({start:{x,y},end:{x,y:y-rh},thickness:lw,color:rgb(0,0,0)}));
+  const ty=y-rh+(rh-fs*.72)/2,no=r.no+'.';
+  pg.drawText(no,{x:xs[1]-fs*.3-reg.widthOfTextAtSize(no,fs),y:ty,size:fs,font:reg});
+  let nf=fs;const nm=clean(r.nama),mx=c2-fs*.8;while(nf>5&&reg.widthOfTextAtSize(nm,nf)>mx)nf-=.4;
+  pg.drawText(nm,{x:xs[1]+fs*.4,y:y-rh+(rh-nf*.72)/2,size:nf,font:reg});
+  let qf=fs;const qt=clean(r.txt),qm=aw-c1-c2-c4-fs*.8;while(qf>5&&reg.widthOfTextAtSize(qt,qf)>qm)qf-=.4;
+  pg.drawText(qt,{x:xs[2]+fs*.4,y:y-rh+(rh-qf*.72)/2,size:qf,font:reg});
+  y-=rh;
+ };
+ header(false);
+ const noteH=o.note?fs*1.6:0;
+ for(const r of o.rows){if(y-rh<m+noteH)header(true);row(r);}
+ if(o.note){
+  let nf=fs*.9;const t=clean(o.note);while(nf>5&&reg.widthOfTextAtSize(t,nf)>aw)nf-=.4;
+  pg.drawText(t,{x:m,y:m*.55+2,size:nf,font:reg,color:rgb(.55,.1,.1)});
+ }
+}
+/* Unduh biasa: selalu masuk ke folder Download browser (tidak memakai folder pilihan di Print Resi) */
+function downloadBlob(name,blob){
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+async function savePdf(){
+ if(!S.files.length)return;
+ if(DB.state==='loading'){toast('Database masih dimuat, coba lagi sebentar lagi.');return;}
+ const A=aggregate(),N=needs(A.gs),rows=tableRows(N.rows);
+ if(!rows.length){toast('Belum ada barang yang bisa dihitung.');return;}
+ const b=$('#dl');b.disabled=true;
+ try{
+  const{PDFDocument,StandardFonts}=PDFLib,out=await PDFDocument.create(),now=new Date();
+  const F={bold:await out.embedFont(StandardFonts.HelveticaBold),reg:await out.embedFont(StandardFonts.Helvetica)};
+  const stamp=`${pad2(now.getDate())}/${pad2(now.getMonth()+1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  out.setTitle('Cek Orderan - Daftar Pengambilan Barang');
+  addTablePages(out,F,595,842,{
+   title:`Cek Orderan ${stamp}: ${A.orders} pesanan, ${A.pak} paket`,
+   heading:'Daftar Pengambilan Barang :',rows,
+   note:N.miss.length?`${N.miss.length} jenis paket belum ada di database, tidak termasuk daftar ini.`:''
+  });
+  const pr=A.gs.slice().sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name)).map((g,i)=>({no:i+1,nama:g.name,txt:g.qty+' Paket'}));
+  addTablePages(out,F,595,842,{heading:'Ringkasan Paket yang Dipesan :',cols:['Nama Paket','Jumlah'],rows:pr});
+  const name=`Cek-Orderan_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${A.orders}resi_${A.pak}paket.pdf`;
+  downloadBlob(name,new Blob([await out.save()],{type:'application/pdf'}));
+  const m=$('#dm');m.textContent=`${name} didownload (masuk ke folder Download).`;m.hidden=false;
+ }catch(e){console.error(e);const m=$('#dm');m.textContent='Gagal membuat PDF: '+((e&&e.message)||e);m.className='msg e';m.hidden=false;}
+ b.disabled=false;
+}
+$('#dl').onclick=savePdf;
+
+/* ================= Kunci aplikasi (kunci yang sama dengan Kalkulator) ================= */
+function showLock(m){
+ $('#lkov').hidden=false;$('#appmain').inert=true;
+ $('#lkerr').textContent=m||'';$('#lkin').value='';
+ $('#lkbtn').disabled=!CONN.url;
+ setTimeout(()=>$('#lkin').focus(),60);
+}
+function hideLock(){$('#lkov').hidden=true;$('#appmain').inert=false;}
+function lockDevice(m){
+ CONN.kunci='';
+ ['pj-kunci','pj-items','pj-paketdb'].forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
+ DB.items=[];DB.pakets=[];PIDX=null;updDb();showLock(m);
+}
+$('#lkform').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const k=$('#lkin').value.trim();if(!k){$('#lkerr').textContent='Masukkan kunci dulu.';return;}
+ const b=$('#lkbtn');b.disabled=true;b.textContent='Memeriksa…';$('#lkerr').textContent='';
+ try{
+  const old=CONN.kunci;CONN.kunci=k;
+  try{await rpc('list');}catch(err){CONN.kunci=old;throw err;}
+  LSS('pj-kunci',k);hideLock();refreshDb(true);
+ }catch(err){$('#lkerr').textContent=err.message;$('#lkin').value='';$('#lkin').focus();}
+ b.disabled=!CONN.url;b.textContent='Buka';
+});
+$('#lockbtn').onclick=()=>{if(confirm('Kunci aplikasi di perangkat ini? Nanti perlu memasukkan kunci lagi.'))lockDevice('');};
+$('#dbbtn').onclick=()=>{if(DB.state!=='loading')refreshDb(false);};
+
+/* ================= Instal sebagai aplikasi (PWA) ================= */
+let deferredInstall=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#inst').hidden=false;});
+addEventListener('appinstalled',()=>{deferredInstall=null;$('#inst').hidden=true;});
+$('#inst').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice;}catch(e){}deferredInstall=null;$('#inst').hidden=true;};
+
+updDb();
+if(!CONN.kunci)showLock('');else refreshDb(true);
+if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
