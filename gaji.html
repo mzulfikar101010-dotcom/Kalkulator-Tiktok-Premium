@@ -297,6 +297,13 @@ function waText(r){
  L.push('',`*Total Gaji = ${Math.round(r.amt)}*`);
  return L.join('\n');
 }
+/* Satu packer, banyak tanggal: digabung jadi satu laporan WhatsApp, dipisah garis, ditutup total keseluruhan */
+const GARIS='-'.repeat(37);
+function waGabung(rs){
+ rs=rs.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl));
+ const tot=rs.reduce((a,r)=>a+r.amt,0);
+ return rs.map(r=>waText(r)+'\n\n'+GARIS).join('\n\n')+'\n\n*TOTAL KESELURUHAN*  : '+fmtRp(tot).replace('Rp','Rp ');
+}
 async function salin(t,pesan){
  try{await navigator.clipboard.writeText(t);}
  catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}ta.remove();}
@@ -386,6 +393,13 @@ function render(){
   $('#list').innerHTML=`<div class="empty">${IC.file}<b>${all.length?'Tidak ada data di rentang ini':'Belum ada data gaji'}</b>${all.length?'Ubah tanggal atau pilih “Semua”.':'Data masuk otomatis saat kamu menekan Convert di Print Resi. Bisa juga ditambah manual lewat tombol Tambah.'}</div>`;
   return;
  }
+ if(F.packer){
+  const rs=rows.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl)),sum=rs.reduce((a,r)=>a+r.amt,0);
+  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Salin laporan WhatsApp gabungan semua tanggal" aria-label="Salin laporan gabungan">${IC.copy}</button></div>
+   <div class="cols"><div>Tanggal</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Total</div><div></div></div>
+   ${rs.map(r=>rowHtml(r,true)).join('')}</section>`;
+  return;
+ }
  const byDay=new Map();rows.forEach(r=>{if(!byDay.has(r.tgl))byDay.set(r.tgl,[]);byDay.get(r.tgl).push(r);});
  $('#list').innerHTML=[...byDay.keys()].sort().reverse().map(d=>{
   const rs=byDay.get(d).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
@@ -399,8 +413,8 @@ function cellHtml(l,c,a,d){
  const dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${Math.abs(d)}</i>`:'';
  return `<div class="cell${c?'':' z'}" data-l="${l}"><b>${c?fmtN(c):'–'}${dl}</b><span>${c?fmtRp(a):''}</span></div>`;
 }
-function rowHtml(r){
- return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}</div>
+function rowHtml(r,byDate){
+ return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}</div>
   <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.dReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.dBub)}${cellHtml('Sabun',r.sab,r.aSab,r.dSab)}</div>
   <div class="tt"><b>${fmtRp(r.amt)}</b></div>
   <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Salin teks WhatsApp" aria-label="Salin teks WhatsApp">${IC.copy}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button></div></div>`;
@@ -530,6 +544,7 @@ document.addEventListener('click',e=>{
  const d=t.dataset;
  if(d.pre){applyPre(d.pre);LSS('gj-filter',F);return render();}
  if(d.copy){const r=rowByKey(d.copy);if(r)salin(waText(r),'Teks WhatsApp disalin');return;}
+ if(d.copypacker){const rs=buildRows(effective()).filter(inRange);if(rs.length)salin(waGabung(rs),`Laporan ${rs.length} hari disalin`);return;}
  if(d.copyday){const rs=buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));salin(rs.map(waText).join('\n\n'),`Teks ${rs.length} packer disalin`);return;}
  if(d.edit)return openEdit(d.edit);
  if(t.id==='retry'||t.id==='sync'){flush();return;}
