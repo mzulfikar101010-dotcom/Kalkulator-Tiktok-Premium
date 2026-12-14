@@ -59,7 +59,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .cell b{display:block;font:600 16px var(--font)}.cell span{display:block;font-size:12px;color:var(--mute)}
 .cell.z b{color:#b8bcc2;font-weight:500}
 .cell .dl{font-style:normal;font-size:11.5px;font-weight:700;margin-left:4px}.dl.dn{color:#c5221f}.dl.up{color:var(--ok)}
-.cell .eq{font-style:normal;font-size:11.5px;font-weight:700;margin-left:3px;color:var(--ink);white-space:nowrap}
+.cell i.bs{font-style:normal;font-size:12.5px;font-weight:600;color:var(--mute)}.cell i.eqs{font-style:normal;font-size:12px;font-weight:600;color:var(--mute);margin:0 4px 0 3px}.cell i.tot{font-style:normal;white-space:nowrap}
 .tt b{font:700 16px var(--font)}
 .acts{display:flex;justify-content:flex-end;gap:0}
 .acts .ibtn{width:38px;height:38px}
@@ -437,7 +437,7 @@ function render(){
 function cellHtml(l,c,a,d){
  /* angka utama = resi awal; plus/minus di sebelahnya = perubahan; nominal di bawah = total setelah perubahan */
  const b=c-d,dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}</i>`:'',has=c||d;
- return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${has?fmtN(b):'–'}${dl}${d?`<i class="eq">= ${fmtN(c)}</i>`:''}</b><span>${has?fmtRp(a):''}</span></div>`;
+ return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${!has?'–':d?`<i class="bs">${fmtN(b)}</i>${dl}<i class="eqs">=</i><i class="tot">${fmtN(c)}</i>`:fmtN(b)}</b><span>${has?fmtRp(a):''}</span></div>`;
 }
 function rowHtml(r,byDate){
  return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
