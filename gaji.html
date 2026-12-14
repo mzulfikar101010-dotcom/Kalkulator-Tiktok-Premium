@@ -250,10 +250,12 @@ function buildRows(list){
   const base=r.ents.find(e=>e.jenis==='Resi')||r.ents[0];
   r.nama=base.packer;r.tr=base.tr;r.tb=base.tb;r.ts=base.ts;
   r.reg=r.bub=r.sab=0;r.aReg=r.aBub=r.aSab=0;r.dReg=r.dBub=r.dSab=0;
+  r.bReg=r.bBub=r.bSab=0;r.baReg=r.baBub=r.baSab=0;r.daReg=r.daBub=r.daSab=0;   /* b = resi awal, d = perubahan (plus/minus), ba/da = nominalnya */
   r.ents.forEach(e=>{
    r.reg+=e.reg;r.bub+=e.bub;r.sab+=e.sab;
    r.aReg+=e.reg*e.tr;r.aBub+=e.bub*e.tb;r.aSab+=e.sab*e.ts;
-   if(e.jenis==='Bantu'||e.jenis==='Besok'||e.jenis==='Koreksi'){r.dReg+=e.reg;r.dBub+=e.bub;r.dSab+=e.sab;}
+   if(e.jenis==='Bantu'||e.jenis==='Besok'||e.jenis==='Koreksi'){r.dReg+=e.reg;r.dBub+=e.bub;r.dSab+=e.sab;r.daReg+=e.reg*e.tr;r.daBub+=e.bub*e.tb;r.daSab+=e.sab*e.ts;}
+   else{r.bReg+=e.reg;r.bBub+=e.bub;r.bSab+=e.sab;r.baReg+=e.reg*e.tr;r.baBub+=e.bub*e.tb;r.baSab+=e.sab*e.ts;}
   });
   r.amt=r.aReg+r.aBub+r.aSab;
   r.edited=r.ents.some(e=>e.jenis==='Bantu'||e.jenis==='Besok'||e.jenis==='Koreksi');
@@ -298,10 +300,20 @@ function noteLines(r){
  return out;
 }
 function waText(r){
- const L=[`*${r.nama} ${hariTgl(r.tgl)}*`];
- [['Paket Reguler',r.reg,r.tr,r.aReg],['Paket KG bubble',r.bub,r.tb,r.aBub],['Paket sabun',r.sab,r.ts,r.aSab]].forEach(([n,c,rt,a])=>{
+ const L=[`*${r.nama} ${hariTgl(r.tgl)}*`],P=[['Paket Reguler',r.tr,r.bReg,r.baReg,r.dReg,r.daReg],['Paket KG bubble',r.tb,r.bBub,r.baBub,r.dBub,r.daBub],['Paket sabun',r.ts,r.bSab,r.baSab,r.dSab,r.daSab]];
+ /* resi awal */
+ P.forEach(([n,rt,c,a])=>{
   if(c>0)L.push(Math.round(c*rt)===Math.round(a)?`${n} ${c} x ${fmtRp(rt)} = ${fmtRp(a)}`:`${n} ${c} = ${fmtRp(a)}`);
  });
+ /* perubahan: plus atau minus dari resi awal */
+ const X=P.filter(p=>p[4]!==0);
+ if(X.length){
+  L.push('','*Penyesuaian paket :*');
+  X.forEach(([n,rt,,,d,a])=>{
+   const sg=d>0?'+':'-',am=(a<0?'-':'')+fmtRp(Math.abs(a));
+   L.push(Math.round(d*rt)===Math.round(a)?`${n} ${sg}${Math.abs(d)} x ${fmtRp(rt)} = ${am}`:`${n} ${sg}${Math.abs(d)} = ${am}`);
+  });
+ }
  const nt=noteLines(r);
  if(nt.length)L.push('','Catatan:',...nt.map(x=>'- '+x));
  L.push('',`*Total Gaji = ${fmtRp(r.amt)}*`);
@@ -420,8 +432,9 @@ function render(){
  }).join('');
 }
 function cellHtml(l,c,a,d){
- const dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${Math.abs(d)}</i>`:'';
- return `<div class="cell${c?'':' z'}" data-l="${l}"><b>${c?fmtN(c):'–'}${dl}</b><span>${c?fmtRp(a):''}</span></div>`;
+ /* angka utama = resi awal; plus/minus di sebelahnya = perubahan; nominal di bawah = total setelah perubahan */
+ const b=c-d,dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}</i>`:'',has=c||d;
+ return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${has?fmtN(b):'–'}${dl}</b><span>${has?fmtRp(a):''}</span></div>`;
 }
 function rowHtml(r,byDate){
  return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}</div>

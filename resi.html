@@ -417,7 +417,7 @@ async function parseFile(f){
   const t1=lineItems((await (await doc.getPage(1)).getTextContent()).items).map(i=>i.s).join(' ');
   if((/Picking\s*List/i.test(t1)&&/Order\s*ID/i.test(t1))||/Daftar\s*Pesanan\s*Per\s*Produk/i.test(t1)){
    const id=++S.uid;
-   return{kind:'pick',id,name:f.name,items:await extractPicking(doc,id)};
+   return{kind:'pick',id,name:f.name,blob:f,pk:f.pk,items:await extractPicking(doc,id)};
   }
   const pages=[];
   for(let i=1;i<=doc.numPages;i++){
@@ -432,7 +432,7 @@ async function parseFile(f){
    }
    pages.push(r);
   }
-  return{kind:'resi',id:++S.uid,name:f.name,bytes,pages};
+  return{kind:'resi',id:++S.uid,name:f.name,blob:f,pk:f.pk,bytes,pages};
  }finally{doc.destroy();}
 }
 function rebuildPicks(){S.pickMap=new Map();S.pickFiles.forEach(pf=>pf.items.forEach(it=>S.pickMap.set(it.simp,it.img)));}
@@ -1908,10 +1908,93 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;
 addEventListener('appinstalled',()=>{deferredInstall=null;$('#inst').hidden=true;});
 $('#inst').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice;}catch(e){}deferredInstall=null;$('#inst').hidden=true;};
 
+/* ================= File upload bertahan selama sesi =================
+   File resi / picking list disimpan sementara di IndexedDB supaya tidak hilang saat pindah ke Kalkulator, Cek Orderan atau Gaji.
+   Hilang otomatis saat aplikasi/tab ditutup. Saat halaman di-refresh, muncul pertanyaan: lanjutkan atau mulai baru. */
+const SES=(()=>{
+ let db=null,off=false,fresh=false,armed=false,tm=0,busy=false,again=false,sid='';const stored=new Set();
+ try{sid=sessionStorage.getItem('pj-sess')||'';if(!sid){sid=Date.now().toString(36)+Math.random().toString(36).slice(2,8);sessionStorage.setItem('pj-sess',sid);fresh=true;}}catch(e){off=true;}
+ const K=k=>sid+'|'+k;
+ const open=()=>new Promise(res=>{try{const r=indexedDB.open('rr_session',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{db=r.result;res(true);};r.onerror=()=>res(false);r.onblocked=()=>res(false);}catch(e){res(false);}});
+ const run=(mode,fn)=>new Promise(res=>{try{const t=db.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>res(q&&'result' in q?q.result:true);t.onerror=t.onabort=()=>res(undefined);}catch(e){res(undefined);}});
+ const get=k=>run('readonly',st=>st.get(K(k))),set=async(k,v)=>(await run('readwrite',st=>{st.put(v,K(k));}))===true,del=k=>run('readwrite',st=>{st.delete(K(k));});
+ const keys=()=>run('readonly',st=>st.getAllKeys());
+ /* hapus data sesi ini (own=true) atau sesi lain yang sudah basi (tab/aplikasi sudah ditutup) */
+ async function wipe(own){
+  const ks=(await keys())||[],bySid=new Map();
+  ks.forEach(k=>{const i=String(k).indexOf('|'),id=String(k).slice(0,i);if(!bySid.has(id))bySid.set(id,[]);bySid.get(id).push(k);});
+  for(const[id,list]of bySid){
+   let kill=false;
+   if(own)kill=id===sid;
+   else if(id!==sid){const m=await run('readonly',st=>st.get(id+'|meta'));kill=!m||!m.ts||Date.now()-m.ts>6*3600e3;}
+   if(kill)await run('readwrite',st=>{list.forEach(k=>st.delete(k));});
+  }
+ }
+ async function save(){
+  if(!armed||!db||off)return;
+  if(busy){again=true;return;}
+  busy=true;
+  try{do{
+   again=false;const order=[];
+   for(const o of [...S.files,...S.pickFiles]){
+    if(!o.blob)continue;
+    if(!o.pk)o.pk='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+    if(!stored.has(o.pk)&&await set('f:'+o.pk,{name:o.blob.name,type:o.blob.type||'application/pdf',blob:o.blob}))stored.add(o.pk);
+    if(stored.has(o.pk))order.push(o.pk);
+   }
+   for(const k of [...stored])if(!order.includes(k)){await del('f:'+k);stored.delete(k);}
+   await set('meta',{ts:Date.now(),order,drop:[...S.drop],dedup:!!S.dedup,mode:S.mode,n:S.n,names:S.mode==='even'?S.parts.map(o=>(o.cfg.packer||'')):[]});
+  }while(again);}finally{busy=false;}
+ }
+ const queue=()=>{if(!armed)return;clearTimeout(tm);tm=setTimeout(save,250);};
+ const flush=()=>{if(!armed)return;clearTimeout(tm);save();};
+ function ask(list){
+  return new Promise(res=>{
+   const st=document.createElement('style');
+   st.textContent='.sesov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:20px}.sesc{background:var(--surface,#fff);border-radius:16px;padding:24px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25)}.sesc h3{margin:0 0 8px;font:600 18px var(--font,sans-serif)}.sesc p{margin:0 0 6px;color:var(--mute,#666);font-size:14px;line-height:1.5}.sesc ul{margin:8px 0 18px;padding-left:18px;font-size:13.5px;max-height:140px;overflow:auto}.sesc .a{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}.sesc button{font:600 14px var(--font,sans-serif);border-radius:999px;padding:10px 20px;cursor:pointer;border:1px solid var(--line,#ccc);background:var(--surface,#fff);color:var(--ink,#111)}.sesc button.p{background:var(--acc,#1a73e8);color:var(--acc-ink,#fff);border-color:var(--acc,#1a73e8)}';
+   const ov=document.createElement('div');ov.className='sesov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+   ov.innerHTML=`<div class="sesc"><h3>Lanjutkan dengan file sebelumnya?</h3><p>Halaman baru saja dimuat ulang. Masih ada ${list.length} file dari sebelumnya:</p><ul>${list.map(n=>`<li>${esc(n)}</li>`).join('')}</ul><div class="a"><button type="button" data-a="0">Mulai baru</button><button type="button" class="p" data-a="1">Lanjutkan</button></div></div>`;
+   document.head.appendChild(st);document.body.appendChild(ov);
+   const done=v=>{ov.remove();st.remove();res(v);};
+   ov.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)done(b.dataset.a==='1');});
+   ov.querySelector('[data-a="1"]').focus();
+  });
+ }
+ async function init(){
+  if(off||!(await open())){off=true;return;}
+  try{
+   if(fresh){await wipe(false);return;}
+   wipe(false);
+   const meta=await get('meta');
+   if(!meta||!Array.isArray(meta.order)||!meta.order.length)return;
+   const recs=[];
+   for(const k of meta.order){const r=await get('f:'+k);if(r&&r.blob){const f=new File([r.blob],r.name,{type:r.type||'application/pdf'});f.pk=k;recs.push(f);}}
+   if(!recs.length){await wipe(true);return;}
+   const nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{};
+   if(nav.type==='reload'&&!(await ask(recs.map(f=>f.name)))){await wipe(true);return;}
+   recs.forEach(f=>stored.add(f.pk));
+   await addFiles(recs);
+   S.drop=new Set(meta.drop||[]);S.dedup=!!meta.dedup;S.n=Math.max(1,+meta.n||1);S.mode='even';
+   sync();
+   (meta.names||[]).forEach((nm,i)=>{if(nm&&S.parts[i])S.parts[i].cfg.packer=nm;});
+   render();
+   toast(`${S.files.length+S.pickFiles.length} file dipulihkan dari sesi ini.`);
+  }catch(e){console.error(e);}
+  finally{armed=true;queue();}
+ }
+ return{init,queue,flush};
+})();
+{const _render=render;render=function(){_render.apply(this,arguments);SES.queue();};}
+document.addEventListener('input',()=>SES.queue(),true);
+document.addEventListener('change',()=>SES.queue(),true);
+addEventListener('pagehide',()=>SES.flush());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')SES.flush();});
+
 loadFoot();
 render();
 showView();
 loadV();
+SES.init();
 if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 
 /* ================= Mulai ================= */
