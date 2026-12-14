@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Paket Jajan · Gaji Packer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -126,6 +127,10 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .qchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .qc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font:500 13px var(--font);color:var(--ink)}
 .qc:hover{background:var(--line-2)}.qc[aria-pressed=true]{background:var(--acc-soft);border-color:transparent;color:var(--acc);font-weight:600}
+.pv:has(.pl:empty){display:none}
+.sc{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:400 14px/1.5 var(--font);resize:vertical}
+.slip{display:block;width:100%;min-height:80px;border:1px solid var(--line);border-radius:8px;margin:8px 0 16px}
+.sbar{position:sticky;bottom:-22px;margin-bottom:-22px;background:#fff;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 0 22px}
 .pv{margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .pv .ph{padding:9px 14px;background:#fafbfc;border-bottom:1px solid var(--line-2);font:600 13px var(--font);color:var(--mute);display:flex;align-items:center;gap:8px}
 .pv .ph .ibtn{margin-left:auto;width:34px;height:34px}
@@ -307,48 +312,112 @@ function desc(e,rowTgl){
  if(e.jenis==='Koreksi')return `koreksi ${parts(e,true)}`;
  return e.jenis==='Manual'?'ditambah manual':'';
 }
-function noteLines(r){
- const out=[];
- r.ents.forEach(e=>{
-  if(e.jenis==='Resi')return;
-  let t=desc(e,r.tgl);
-  if(e.cat)t+=t?` (${e.cat})`:e.cat;
-  if(t)out.push(t);
+/* ================= Slip gaji JPG: satu gambar = satu packer, satu hari ================= */
+const catGet=k=>{try{return (JSON.parse(localStorage.getItem('gj-cat'))||{})[k]||'';}catch(e){return '';}};
+const catSet=(k,v)=>{try{const o=JSON.parse(localStorage.getItem('gj-cat'))||{};if(v.trim())o[k]=v;else delete o[k];localStorage.setItem('gj-cat',JSON.stringify(o));}catch(e){}};
+const JF='Inter,Roboto,system-ui,Arial,sans-serif';
+
+/* Angka per jenis: n = print otomatis (dari resi), d = penyesuaian (bantu, besok, koreksi, manual) */
+function slipData(r){
+ return [['Reguler','Reguler','reg','tr'],['KG bubble','KG Bubble','bub','tb'],['sabun','Sabun','sab','ts']].map(([l,L,k,t])=>{
+  const x={l,L,rate:r[t],n:0,na:0,d:0,da:0};
+  r.ents.forEach(e=>{const a=e[k]*e[t];if(e.jenis==='Resi'){x.n+=e[k];x.na+=a;}else{x.d+=e[k];x.da+=a;}});
+  return x;
  });
- return out;
 }
-function waText(r){
- const L=[`*${r.nama} ${hariTgl(r.tgl)}*`],P=[['Paket Reguler',r.tr,r.bReg,r.baReg,r.dReg,r.daReg],['Paket KG bubble',r.tb,r.bBub,r.baBub,r.dBub,r.daBub],['Paket sabun',r.ts,r.bSab,r.baSab,r.dSab,r.daSab]];
- /* resi awal */
- P.forEach(([n,rt,c,a])=>{
-  if(c>0)L.push(Math.round(c*rt)===Math.round(a)?`${n} ${c} x ${fmtRp(rt)} = ${fmtRp(a)}`:`${n} ${c} = ${fmtRp(a)}`);
- });
- /* perubahan: plus atau minus dari resi awal */
- const X=P.filter(p=>p[4]!==0);
- if(X.length){
-  L.push('','*Penyesuaian paket :*');
-  X.forEach(([n,rt,,,d,a])=>{
-   const sg=d>0?'+':'-',am=(a<0?'-':'')+fmtRp(Math.abs(a));
-   L.push(Math.round(d*rt)===Math.round(a)?`${n} ${sg}${Math.abs(d)} x ${fmtRp(rt)} = ${am}`:`${n} ${sg}${Math.abs(d)} = ${am}`);
+
+/* Menggambar teks berpotongan gaya (tebal/warna), turun baris sendiri kalau kepanjangan */
+function slipCanvas(r,catatan){
+ const W=1414,X=78,R=1338,TX=133,LH=76;
+ const ops=[];let y=0;
+ const m=document.createElement('canvas').getContext('2d');
+ const font=b=>`${b?700:400} 50px ${JF}`;
+ const teks=(t,x,yy,f,warna,rata)=>ops.push(c=>{c.font=f;c.fillStyle=warna||'#000';c.textAlign=rata||'left';c.fillText(t,x,yy);});
+ const garis=(yy,warna)=>ops.push(c=>{c.fillStyle=warna;c.fillRect(X,yy,R-40-X,4);});
+ const poin=(seg,titik)=>{
+  if(titik){const yy=y;ops.push(c=>{c.fillStyle='#000';c.beginPath();c.arc(X+6,yy-17,9,0,7);c.fill();});}
+  let x=TX;
+  seg.forEach(s=>{
+   const [t,b,w]=typeof s==='string'?[s]:s;
+   m.font=font(b);
+   t.split(/(\s+)/).filter(Boolean).forEach(kata=>{
+    let sisa=kata;
+    if(x>TX&&x+m.measureText(sisa).width>R){x=TX;y+=LH;if(!sisa.trim())return;}
+    while(sisa){
+     let n=sisa.length;while(n>1&&x+m.measureText(sisa.slice(0,n)).width>R)n--;
+     const p=sisa.slice(0,n);teks(p,x,y,font(b),w);x+=m.measureText(p).width;sisa=sisa.slice(n);
+     if(sisa){x=TX;y+=LH;}
+    }
+   });
+  });
+  y+=LH;
+ };
+ let ada=false;
+ const judul=t=>{
+  if(ada){garis(y-44,'#ccc');y+=28;}
+  ada=true;teks(t,X,y,`700 50px ${JF}`);y+=98;
+ };
+ const rp=n=>(n<0?'-':'')+fmtRp(Math.abs(n));
+ const kali=(n,rt,a)=>Math.round(n*rt)===Math.round(a)?` x ${fmtRp(rt)} = ${rp(a)}`:` = ${rp(a)}`;
+
+ const d=parse(r.tgl);
+ m.font=`700 50px ${JF}`;
+ const tanggal=`${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`,sisaLebar=R-X-m.measureText(tanggal).width-40;
+ let fs=100;m.font=`700 ${fs}px ${JF}`;while(fs>40&&m.measureText(r.nama.toUpperCase()).width>sisaLebar){fs-=4;m.font=`700 ${fs}px ${JF}`;}
+ teks(r.nama.toUpperCase(),X-6,136,`700 ${fs}px ${JF}`);
+ teks(tanggal,R+4,136,`700 50px ${JF}`,'#000','right');
+ garis(196,'#000');
+ y=296;
+
+ const D=slipData(r),auto=D.filter(x=>x.n),ubah=D.filter(x=>x.d||x.da);
+ if(auto.length){judul('Print Otomatis');auto.forEach(x=>poin([`Paket ${x.l} `,[String(x.n),true],kali(x.n,x.rate,x.na)],true));}
+ if(ubah.length){judul('Penyesuaian Paket');ubah.forEach(x=>poin([`Paket ${x.l} `,[(x.d<0?'-':'+')+Math.abs(x.d),true,x.d<0?'#f11616':'#2a7a1f'],kali(x.d,x.rate,x.da)],true));}
+ const baris=catatan.split('\n').map(s=>s.replace(/^\s*[-•*]\s+/,'').trim()).filter(Boolean);
+ if(baris.length){judul('Catatan :');baris.forEach(s=>poin([s],true));}
+ const tot=D.filter(x=>x.n||x.d||x.da);
+ if(tot.length){
+  judul('Kesimpulan :');
+  tot.forEach(x=>{
+   const n=x.n+x.d,a=x.na+x.da,awal=x.n&&x.d?`${x.n} ${x.d<0?'-':'+'} ${Math.abs(x.d)} = `:'';
+   poin([`Total Paket ${x.L} :`],true);
+   poin([awal,[String(n),true],Math.round(n*x.rate)===Math.round(a)?` x ${fmtN(x.rate)} = ${rp(a)}`:` = ${rp(a)}`],false);
   });
  }
- const nt=noteLines(r);
- if(nt.length)L.push('','Catatan:',...nt.map(x=>'- '+x));
- L.push('',`*Total Gaji = ${fmtRp(r.amt)}*`);
- return L.join('\n');
+ y+=52;
+ teks(`Total Gaji : ${rp(r.amt).replace('Rp','Rp ')}`,R+4,y,`700 58px ${JF}`,'#000','right');
+
+ const cv=document.createElement('canvas');cv.width=W;cv.height=y+84;
+ const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,cv.height);
+ ops.forEach(f=>f(c));
+ return cv;
 }
-/* Satu packer, banyak tanggal: digabung jadi satu laporan WhatsApp, dipisah garis, ditutup total keseluruhan */
-const GARIS='-'.repeat(37);
-function waGabung(rs){
- rs=rs.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl));
- const tot=rs.reduce((a,r)=>a+r.amt,0);
- return rs.map(r=>waText(r)+'\n\n'+GARIS).join('\n\n')+'\n\n*TOTAL KESELURUHAN*  : '+fmtRp(tot);
+
+const jpgBlob=cv=>new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
+async function openJpg(rows){
+ if(!rows.length)return;
+ try{await Promise.all([document.fonts.load('400 50px Inter'),document.fonts.load('700 50px Inter')]);}catch(e){}
+ const files=[];
+ const banyak=rows.length>1;
+ $('#dialog').innerHTML=`<h3>Slip gaji JPG${banyak?` (${rows.length} gambar)`:''}</h3>
+  ${rows.map((r,i)=>`<label class="fl" for="sc${i}">Catatan ${esc(r.nama)}, ${dshort(r.tgl)} <span style="font-weight:400">(satu baris satu poin, boleh kosong)</span></label>
+  <textarea id="sc${i}" class="sc" rows="3">${esc(catGet(r.key))}</textarea><img class="slip" id="si${i}" alt="Slip gaji ${esc(r.nama)} ${dshort(r.tgl)}">`).join('')}
+  <div class="sbar"><button class="btn2" type="button" data-x>Tutup</button><button class="btn2" type="button" id="sUnduh">Unduh JPG</button><button class="btn2 p" type="button" id="sBagi" hidden>Bagikan</button></div>`;
+ $('#ovd').classList.add('show');
+ const versi=[];
+ const gambar=async i=>{
+  const r=rows[i],v=versi[i]=(versi[i]||0)+1,cv=slipCanvas(r,$('#sc'+i).value),blob=await jpgBlob(cv),img=$('#si'+i);
+  if(v!==versi[i]||!img)return;
+  files[i]=new File([blob],`Gaji-${r.nama.replace(/[^\p{L}\p{N}]+/gu,'-')}-${r.tgl}.jpg`,{type:'image/jpeg'});
+  img.src=cv.toDataURL('image/jpeg',0.8);
+ };
+ rows.forEach((r,i)=>{$('#sc'+i).oninput=e=>{catSet(r.key,e.target.value);gambar(i);};});
+ const bagi=$('#sBagi'),unduh=$('#sUnduh');
+ await Promise.all(rows.map((r,i)=>gambar(i)));
+ if(navigator.canShare&&navigator.canShare({files}))bagi.hidden=false;
+ bagi.onclick=()=>navigator.share({files}).catch(e=>{if(e.name!=='AbortError')toast('Tidak bisa dibagikan, pakai Unduh JPG');});
+ unduh.onclick=()=>files.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);},i*400));
 }
-async function salin(t,pesan){
- try{await navigator.clipboard.writeText(t);}
- catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}ta.remove();}
- toast(pesan||'Disalin');
-}
+
 
 /* ================= Sinkron ke Google Sheets ================= */
 function setSync(s,err){SYNC.state=s;SYNC.err=err||'';drawSync();}
@@ -437,7 +506,7 @@ function render(){
  }
  if(F.packer){
   const rs=rows.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl)),sum=rs.reduce((a,r)=>a+r.amt,0);
-  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Salin laporan WhatsApp gabungan semua tanggal" aria-label="Salin laporan gabungan">${IC.copy}</button></div>
+  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Slip JPG semua tanggal" aria-label="Slip JPG semua tanggal">${IC.file}</button></div>
    <div class="cols"><div>Tanggal</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Total</div><div></div></div>
    ${rs.map(r=>rowHtml(r,true)).join('')}</section>`;
   return;
@@ -446,7 +515,7 @@ function render(){
  $('#list').innerHTML=[...byDay.keys()].sort().reverse().map(d=>{
   const rs=byDay.get(d).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
   const sum=rs.reduce((a,r)=>a+r.amt,0);
-  return `<section class="day"><div class="dh"><b>${dlong(d)}</b><span class="chip2">${rs.length} packer</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copyday="${d}" title="Salin teks WhatsApp semua packer hari ini" aria-label="Salin semua">${IC.copy}</button></div>
+  return `<section class="day"><div class="dh"><b>${dlong(d)}</b><span class="chip2">${rs.length} packer</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copyday="${d}" title="Slip JPG semua packer hari ini" aria-label="Slip JPG semua">${IC.file}</button></div>
    <div class="cols"><div>Nama</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Total</div><div></div></div>
    ${rs.map(r=>rowHtml(r)).join('')}</section>`;
  }).join('');
@@ -461,7 +530,7 @@ function rowHtml(r,byDate){
  return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
   <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.sReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.sBub)}${cellHtml('Sabun',r.sab,r.aSab,r.sSab)}</div>
   <div class="tt"><b>${fmtRp(r.amt)}</b></div>
-  <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Salin teks WhatsApp" aria-label="Salin teks WhatsApp">${IC.copy}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button><button class="ibtn" type="button" data-hapus="${esc(r.key)}" title="Hapus gaji" aria-label="Hapus gaji">${IC.trash}</button></div></div>`;
+  <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Slip gaji JPG" aria-label="Slip gaji JPG">${IC.file}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button><button class="ibtn" type="button" data-hapus="${esc(r.key)}" title="Hapus gaji" aria-label="Hapus gaji">${IC.trash}</button></div></div>`;
 }
 const rowByKey=k=>buildRows(effective()).find(r=>r.key===k);
 
@@ -495,11 +564,11 @@ function drawEdit(){
   ${show.length?show.map(([k,l])=>`<div class="st" data-c="${k}"><div class="lb">${l}<small>${E.mode==='koreksi'?'sekarang '+fmtN(c[k]):'tersedia '+fmtN(c[k])}</small></div><div class="qs"><button type="button" data-s="-" aria-label="Kurangi">\u2212</button><input type="number" inputmode="numeric" min="0" value="${E.v[k]}" aria-label="${l}"><button type="button" data-s="+" aria-label="Tambah">+</button></div></div>`).join(''):'<div class="sub">Tidak ada paket yang bisa dipindah. Pakai “Koreksi jumlah”.</div>'}
   ${E.mode==='bantu'?`<label class="fl" for="eWho">Dibantu oleh</label><input type="text" id="eWho" list="dlnames" placeholder="Nama teman" value="${esc(E.who)}" autocomplete="off">${others.length?`<div class="qchips">${others.map(n=>`<button class="qc" type="button" data-who="${esc(n)}" aria-pressed="${n.toLowerCase()===E.who.toLowerCase()}">${esc(n)}</button>`).join('')}</div>`:''}`:''}
   ${E.mode==='besok'?`<label class="fl" for="eDate">Dipacking pada tanggal</label><input type="date" id="eDate" value="${E.date}"><div class="sub" style="margin:6px 0 0">Jumlah ini ikut ditambahkan ke gaji ${esc(r.nama)} di tanggal itu.</div>`:''}
-  <label class="fl" for="eCat">Catatan <span style="font-weight:400">(muncul di teks WhatsApp)</span></label>
+  <label class="fl" for="eCat">Alasan <span style="font-weight:400">(hanya tampil di riwayat)</span></label>
   <input type="text" id="eCat" placeholder="Alasan perubahan, boleh dikosongkan" value="${esc(E.cat)}" maxlength="120" autocomplete="off">
   <div class="qchips">${QC.map(q=>`<button class="qc" type="button" data-q="${q}" aria-pressed="${E.cat===q}">${q}</button>`).join('')}</div>
   <div class="errm" id="eErr" role="alert"></div>
-  <div class="pv"><div class="ph">${IC.wa} Teks WhatsApp setelah diubah<button class="ibtn" type="button" id="pvCopy" title="Salin" aria-label="Salin teks">${IC.copy}</button></div><div class="pl" id="pvL"></div><pre class="wa" id="pvT"></pre></div>
+  <div class="pv"><div class="pl" id="pvL"></div></div>
   <div class="hist"><h4>Riwayat</h4>${hist.map(histHtml(r)).join('')}</div>
  </div>
  <footer><button class="btn2" type="button" data-x>Batal</button><button class="btn2 p" type="button" id="eSave">Simpan perubahan</button></footer>`;
@@ -538,12 +607,10 @@ function makeEntries(){
  return{ents:[mk(r.tgl,r.nama,neg,'Besok',E.date,own),mk(E.date,r.nama,m,'Besok',r.tgl,ratesAt(E.date,r.nama))]};
 }
 function updPreview(){
- const r=rowByKey(E.key),res=makeEntries(),L=$('#pvL'),T=$('#pvT');if(!L||!T)return;
- if(res.err){L.innerHTML='';T.textContent=waText(r);$('#eErr').textContent='';return;}
+ const r=rowByKey(E.key),res=makeEntries(),L=$('#pvL');if(!L)return;
+ if(res.err){L.innerHTML='';$('#eErr').textContent='';return;}
  const sum=e=>e.reg*e.tr+e.bub*e.tb+e.sab*e.ts;
  L.innerHTML=res.ents.map(e=>{const s=sum(e);return `<div><b>${esc(e.packer)}</b>${E.mode==='besok'&&e.tgl!==r.tgl?` (tgl ${parse(e.tgl).getDate()})`:''} ${esc(parts(e,true))} <span class="${s<0?'mn':'pp'}">${s<0?'\u2212':'+'}${fmtRp(Math.abs(s)).replace('Rp','Rp')}</span></div>`;}).join('');
- const rows=buildRows(effective().concat(res.ents)),nr=rows.find(x=>x.key===r.key);
- T.textContent=nr?waText(nr):'';
  $('#eErr').textContent='';
 }
 
@@ -603,9 +670,9 @@ document.addEventListener('click',e=>{
  if(!t)return;
  const d=t.dataset;
  if(d.pre){applyPre(d.pre);LSS('gj-filter',F);return render();}
- if(d.copy){const r=rowByKey(d.copy);if(r)salin(waText(r),'Teks WhatsApp disalin');return;}
- if(d.copypacker){const rs=buildRows(effective()).filter(inRange);if(rs.length)salin(waGabung(rs),`Laporan ${rs.length} hari disalin`);return;}
- if(d.copyday){const rs=buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));salin(rs.map(waText).join('\n\n'),`Teks ${rs.length} packer disalin`);return;}
+ if(d.copy){const r=rowByKey(d.copy);if(r)openJpg([r]);return;}
+ if(d.copypacker){openJpg(buildRows(effective()).filter(inRange).sort((a,b)=>a.tgl.localeCompare(b.tgl)));return;}
+ if(d.copyday){openJpg(buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id')));return;}
  if(d.edit)return openEdit(d.edit);
  if(d.hapus)return openDel(d.hapus);
  if(t.id==='retry'||t.id==='sync'){flush();return;}
@@ -617,7 +684,6 @@ document.addEventListener('click',e=>{
  if(d.who!==undefined){E.who=d.who;return drawEdit();}
  if(d.q!==undefined){E.cat=E.cat===d.q?'':d.q;return drawEdit();}
  if(d.s){const row=t.closest('.st'),k=row.dataset.c,inp=row.querySelector('input'),r=rowByKey(E.key),c=curVals(r);let n=Math.round(+inp.value||0)+(d.s==='+'?1:-1);n=Math.max(0,E.mode==='koreksi'?n:Math.min(n,c[k]));E.v[k]=n;inp.value=n;return updPreview();}
- if(t.id==='pvCopy'){salin($('#pvT').textContent,'Teks WhatsApp disalin');return;}
  if(t.id==='eSave'){
   const res=makeEntries();if(res.err){$('#eErr').textContent=res.err;return;}
   commit(res.ents);closeOv();toast('Perubahan disimpan');return;
