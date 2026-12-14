@@ -37,8 +37,22 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .chp[aria-pressed=true]{background:var(--acc-soft);border-color:transparent;color:var(--acc)}
 .frow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .frow .dt{display:flex;align-items:center;gap:8px;flex:1;min-width:250px}
-.frow .dt span{color:var(--mute);font-size:13px}
-.frow input[type=date]{padding:8px 10px;min-width:0}
+.frow .dt{position:relative;max-width:420px}
+.rf{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:9px 12px;font:400 15px var(--font);text-align:left}
+.rf span{flex:1}.rf span.ph{color:#9aa0a6}.rf i{font-style:normal;color:var(--mute)}.rf[aria-expanded=true]{border-color:var(--acc)}
+.rp{position:absolute;left:0;top:calc(100% + 6px);z-index:30;display:flex;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.16);width:600px}
+.rm{flex:1;min-width:0;padding:0 8px 8px}.rm+.rm{border-left:1px solid var(--line-2)}
+.rh{display:grid;grid-template-columns:30px 30px 1fr 30px 30px;align-items:center;height:46px;border-bottom:1px solid var(--line-2);margin:0 -8px 6px;padding:0 6px;text-align:center;font:600 14px var(--font)}
+.rh button{border:0;background:none;color:var(--mute);font-size:20px;height:32px;padding:0}.rh button:hover{color:var(--acc)}
+.rg{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;text-align:center}
+.rg small{font:600 12px var(--font);color:var(--mute);padding:4px 0}
+.rd{position:relative;border:0;background:none;height:34px;padding:0;font:500 13.5px var(--font);color:var(--ink);border-radius:0}
+.rd:hover:enabled{background:var(--line-2)}
+.rd.out{color:#a4a9af}
+.rd:disabled{background:#f4f5f6;color:#b8bcc2;cursor:default}
+.rd.in,.rd.in:hover:enabled{background:var(--acc-soft)}
+.rd.end,.rd.end:hover:enabled{background:var(--acc);color:#fff;border-radius:6px}
+.rd.today::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
 .frow select{width:auto;min-width:150px;padding:8px 10px}
 .grow-r{margin-left:auto;display:flex;gap:8px}
 
@@ -46,7 +60,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .day{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-bottom:14px;overflow:hidden}
 .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fafbfc;border-bottom:1px solid var(--line-2)}
 .dh b{font:600 15px var(--font)}.dh .dsum{margin-left:auto;font:700 15px var(--font);color:var(--acc)}
-.cols,.grow{display:grid;grid-template-columns:minmax(130px,1.4fr) repeat(3,minmax(88px,1fr)) minmax(110px,1.2fr) 88px;gap:8px;align-items:center;padding:0 16px}
+.cols,.grow{display:grid;grid-template-columns:minmax(130px,1.4fr) repeat(3,minmax(88px,1fr)) minmax(110px,1.2fr) 116px;gap:8px;align-items:center;padding:0 16px}
 .cols{font-size:12px;color:var(--mute);font-weight:600;letter-spacing:.03em;text-transform:uppercase;padding-top:8px;padding-bottom:6px}
 .cols .r,.grow .cell,.grow .tt{text-align:right}
 .grow{padding-top:11px;padding-bottom:11px;border-top:1px solid var(--line-2)}
@@ -63,6 +77,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .tt b{font:700 16px var(--font)}
 .acts{display:flex;justify-content:flex-end;gap:0}
 .acts .ibtn{width:38px;height:38px}
+@media(max-width:420px){.acts .ibtn{width:34px;height:34px}}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:16px;padding:40px 20px;text-align:center;color:var(--mute)}
 .empty svg.i{width:40px;height:40px;color:#b8bcc2;margin-bottom:8px}
 .empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
@@ -162,7 +177,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
  <div class="bar">
   <div class="chips" id="chips"></div>
   <div class="frow">
-   <div class="dt"><input type="date" id="fFrom" aria-label="Dari tanggal"><span>sampai</span><input type="date" id="fTo" aria-label="Sampai tanggal"></div>
+   <div class="dt"><button type="button" class="rf" id="rf" aria-haspopup="dialog" aria-expanded="false" aria-label="Pilih rentang tanggal"><span id="rfA"></span><i>-</i><span id="rfB"></span><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button><div class="rp" id="rp" role="dialog" aria-label="Kalender" hidden></div></div>
    <select id="fPack" aria-label="Packer"></select>
    <div class="grow-r"><button class="btn2 p" id="addbtn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah</button></div>
   </div>
@@ -252,7 +267,9 @@ function buildRows(list){
   r.nama=base.packer;r.tr=base.tr;r.tb=base.tb;r.ts=base.ts;
   r.reg=r.bub=r.sab=0;r.aReg=r.aBub=r.aSab=0;r.dReg=r.dBub=r.dSab=0;
   r.bReg=r.bBub=r.bSab=0;r.baReg=r.baBub=r.baSab=0;r.daReg=r.daBub=r.daSab=0;   /* b = resi awal, d = perubahan (plus/minus), ba/da = nominalnya */
+  r.sReg=[];r.sBub=[];r.sSab=[];   /* urutan kejadian: resi, minus, resi lagi, dst */
   r.ents.forEach(e=>{
+   if(e.reg)r.sReg.push(e.reg);if(e.bub)r.sBub.push(e.bub);if(e.sab)r.sSab.push(e.sab);
    r.reg+=e.reg;r.bub+=e.bub;r.sab+=e.sab;
    r.aReg+=e.reg*e.tr;r.aBub+=e.bub*e.tb;r.aSab+=e.sab*e.ts;
    if(e.jenis==='Bantu'||e.jenis==='Besok'||e.jenis==='Koreksi'){r.dReg+=e.reg;r.dBub+=e.bub;r.dSab+=e.sab;r.daReg+=e.reg*e.tr;r.daBub+=e.bub*e.tb;r.daSab+=e.sab*e.ts;}
@@ -403,7 +420,7 @@ function render(){
  $('#fPack').innerHTML='<option value="">Semua packer</option>'+names.map(n=>`<option value="${esc(n)}"${n.toLowerCase()===F.packer.toLowerCase()&&F.packer?' selected':''}>${esc(n)}</option>`).join('');
  $('#dlnames').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
  $('#chips').innerHTML=PRE.map(([k,l])=>`<button class="chp" type="button" data-pre="${k}" aria-pressed="${F.pre===k}">${l}</button>`).join('');
- $('#fFrom').value=F.from;$('#fTo').value=F.to;
+ drawField();
  /* ringkasan */
  const tot=rows.reduce((a,r)=>({amt:a.amt+r.amt,reg:a.reg+r.reg,bub:a.bub+r.bub,sab:a.sab+r.sab}),{amt:0,reg:0,bub:0,sab:0});
  const np=new Set(rows.map(r=>r.nama.toLowerCase())).size;
@@ -434,16 +451,17 @@ function render(){
    ${rs.map(r=>rowHtml(r)).join('')}</section>`;
  }).join('');
 }
-function cellHtml(l,c,a,d){
- /* angka utama = resi awal; plus/minus di sebelahnya = perubahan; nominal di bawah = total setelah perubahan */
- const b=c-d,dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}</i>`:'',has=c||d;
- return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${!has?'–':d?`<i class="bs">${fmtN(b)}</i>${dl}<i class="eqs">=</i><i class="tot">${fmtN(c)}</i>`:fmtN(b)}</b><span>${has?fmtRp(a):''}</span></div>`;
+function cellHtml(l,c,a,seq){
+ /* ditulis sesuai urutan kejadian, mis. 40 −5 +20 = 55; nominal di bawah = total akhir */
+ const has=c||seq.length,multi=seq.length>1;
+ const chain=seq.map((n,i)=>i?`<i class="dl ${n<0?'dn':'up'}">${n<0?'\u2212':'+'}${fmtN(Math.abs(n))}</i>`:`<i class="bs">${n<0?'\u2212':''}${fmtN(Math.abs(n))}</i>`).join('');
+ return `<div class="cell${has?'':' z'}" data-l="${l}"><b>${!has?'–':multi?`${chain}<i class="eqs">=</i><i class="tot">${fmtN(c)}</i>`:fmtN(c)}</b><span>${has?fmtRp(a):''}</span></div>`;
 }
 function rowHtml(r,byDate){
  return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
-  <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.dReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.dBub)}${cellHtml('Sabun',r.sab,r.aSab,r.dSab)}</div>
+  <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.sReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.sBub)}${cellHtml('Sabun',r.sab,r.aSab,r.sSab)}</div>
   <div class="tt"><b>${fmtRp(r.amt)}</b></div>
-  <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Salin teks WhatsApp" aria-label="Salin teks WhatsApp">${IC.copy}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button></div></div>`;
+  <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Salin teks WhatsApp" aria-label="Salin teks WhatsApp">${IC.copy}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button><button class="ibtn" type="button" data-hapus="${esc(r.key)}" title="Hapus gaji" aria-label="Hapus gaji">${IC.trash}</button></div></div>`;
 }
 const rowByKey=k=>buildRows(effective()).find(r=>r.key===k);
 
@@ -529,6 +547,22 @@ function updPreview(){
  $('#eErr').textContent='';
 }
 
+/* ---------- Hapus gaji satu packer di satu tanggal, sekaligus dengan seluruh riwayatnya ---------- */
+function openDel(key){
+ const r=rowByKey(key);if(!r)return;
+ const own=new Set(r.ents.map(e=>e.id)),grup=new Set(r.ents.map(e=>e.grup).filter(Boolean));
+ const pair=effective().filter(e=>!own.has(e.id)&&e.grup&&grup.has(e.grup));   /* sisi lain dari bantu / besok */
+ $('#dialog').innerHTML=`<h3>Hapus gaji ${esc(r.nama)}?</h3>
+  <p class="sub">${dlong(r.tgl)}, total ${fmtRp(r.amt)}. ${r.ents.length} catatan di riwayatnya ikut terhapus dan tidak bisa dikembalikan.</p>
+  ${pair.length?`<label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5"><input type="checkbox" id="hPair" checked style="margin-top:4px"><span>Hapus juga pasangan bantu/besok di baris lain:<br>${pair.map(e=>`<b>${esc(e.packer)}</b> (${dshort(e.tgl)}): ${esc(parts(e,true))}`).join('<br>')}</span></label>`:''}
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button class="btn2" type="button" data-x>Batal</button><button class="btn2 p" type="button" id="hOk" style="background:#c5221f;border-color:#c5221f">Hapus gaji</button></div>`;
+ $('#ovd').classList.add('show');
+ $('#hOk').onclick=()=>{
+  const c=$('#hPair'),ids=[...own,...(c&&c.checked?pair.map(e=>e.id):[])];
+  closeOv();hapusIds(ids);toast('Gaji dihapus');
+ };
+}
+
 /* ---------- Tambah manual ---------- */
 function openAdd(){
  const rt=rates();
@@ -573,6 +607,7 @@ document.addEventListener('click',e=>{
  if(d.copypacker){const rs=buildRows(effective()).filter(inRange);if(rs.length)salin(waGabung(rs),`Laporan ${rs.length} hari disalin`);return;}
  if(d.copyday){const rs=buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));salin(rs.map(waText).join('\n\n'),`Teks ${rs.length} packer disalin`);return;}
  if(d.edit)return openEdit(d.edit);
+ if(d.hapus)return openDel(d.hapus);
  if(t.id==='retry'||t.id==='sync'){flush();return;}
  if(t.id==='addbtn')return openAdd();
  if(t.id==='tarifbtn')return openTarif();
@@ -607,12 +642,68 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  const el=e.target;
  if(el.id==='eDate'){E.date=el.value;updPreview();}
- else if(el.id==='fFrom'||el.id==='fTo'){F.from=$('#fFrom').value;F.to=$('#fTo').value;F.pre='custom';LSS('gj-filter',F);render();}
  else if(el.id==='fPack'){F.packer=el.value;LSS('gj-filter',F);render();}
  else if(el.closest&&el.closest('.st')&&el.tagName==='INPUT'){const row=el.closest('.st'),k=row.dataset.c,c=curVals(rowByKey(E.key));let n=Math.max(0,Math.round(+el.value||0));if(E.mode!=='koreksi')n=Math.min(n,c[k]);E.v[k]=n;el.value=n;updPreview();}
 });
 function syncQc(){document.querySelectorAll('.qc[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(E.cat===b.dataset.q)));}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOv();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeOv();closeRange();}});
+
+/* ================= Kalender rentang tanggal ================= */
+const RP={a:'',hover:'',y:0,m:0};
+const one=()=>window.matchMedia('(max-width:640px)').matches;
+const tglSlash=s=>s?s.split('-').reverse().join('/'):'';
+function drawField(){
+ const a=RP.a||F.from,b=RP.a?'':F.to;
+ [['#rfA',a,'Dari'],['#rfB',b,'Hingga']].forEach(([id,v,ph])=>{const el=$(id);el.textContent=v?tglSlash(v):ph;el.className=v?'':'ph';});
+}
+function monthHtml(y,m,kiri,kanan){
+ const first=new Date(y,m,1),Y=first.getFullYear(),M=first.getMonth(),start=ymd(new Date(Y,M,1-(first.getDay()+6)%7)),t=today();
+ const nav=(n,l,label)=>`<button type="button" data-nav="${n}" aria-label="${label}">${l}</button>`;
+ let h=`<div class="rm"><div class="rh">${kiri?nav(-12,'«','Tahun sebelumnya')+nav(-1,'‹','Bulan sebelumnya'):'<span></span><span></span>'}<span>${pad(M+1)} / ${Y}</span>${kanan?nav(1,'›','Bulan berikutnya')+nav(12,'»','Tahun berikutnya'):'<span></span><span></span>'}</div><div class="rg">${['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x=>`<small>${x}</small>`).join('')}`;
+ for(let i=0;i<42;i++){
+  const d=addDays(start,i),out=+d.slice(5,7)!==M+1;
+  h+=`<button type="button" class="rd${out?' out':''}${d===t?' today':''}" data-d="${d}" aria-label="${dlong(d)}"${d>t?' disabled':''}>${d.slice(8)}</button>`;
+ }
+ return h+'</div></div>';
+}
+/* warnai rentang tanpa menggambar ulang, supaya pratinjau saat kursor digeser tidak mengganggu klik */
+function paint(){
+ let a=RP.a||F.from,b=RP.a?(RP.hover||RP.a):F.to;
+ if(a&&b&&a>b)[a,b]=[b,a];
+ document.querySelectorAll('.rd').forEach(el=>{
+  const d=el.dataset.d,show=!el.classList.contains('out'),end=show&&(d===a||d===b);
+  el.classList.toggle('end',end);el.classList.toggle('in',show&&!end&&!!a&&!!b&&d>a&&d<b);
+ });
+}
+function drawRange(){
+ $('#rp').innerHTML=one()?monthHtml(RP.y,RP.m,true,true):monthHtml(RP.y,RP.m,true,false)+monthHtml(RP.y,RP.m+1,false,true);
+ paint();placeRange();
+}
+function placeRange(){
+ const p=$('#rp'),f=$('#rf').getBoundingClientRect(),w=document.documentElement.clientWidth;
+ p.style.width=(one()?Math.min(340,w-20):Math.min(600,w-20))+'px';
+ p.style.left=Math.min(0,w-10-f.left-p.offsetWidth)+'px';
+}
+function openRange(){
+ const d=parse((one()?F.to:F.from)||today());
+ Object.assign(RP,{a:'',hover:'',y:d.getFullYear(),m:d.getMonth()});
+ $('#rp').hidden=false;$('#rf').setAttribute('aria-expanded','true');drawRange();
+}
+function closeRange(){
+ if($('#rp').hidden)return;
+ $('#rp').hidden=true;RP.a=RP.hover='';$('#rf').setAttribute('aria-expanded','false');drawField();
+}
+$('#rf').addEventListener('click',()=>$('#rp').hidden?openRange():closeRange());
+$('#rp').addEventListener('click',e=>{
+ e.stopPropagation();
+ const t=e.target.closest('button');if(!t||t.disabled)return;
+ if(t.dataset.nav){const d=new Date(RP.y,RP.m+Number(t.dataset.nav),1);RP.y=d.getFullYear();RP.m=d.getMonth();return drawRange();}
+ const d=t.dataset.d;
+ if(!RP.a){RP.a=d;RP.hover='';drawField();return paint();}
+ [F.from,F.to]=[RP.a,d].sort();F.pre='custom';LSS('gj-filter',F);closeRange();render();
+});
+$('#rp').addEventListener('mouseover',e=>{const t=e.target.closest('.rd');if(RP.a&&t&&!t.disabled){RP.hover=t.dataset.d;paint();}});
+document.addEventListener('click',e=>{if(!e.target.closest('.dt'))closeRange();});
 
 /* ================= Kunci aplikasi (kunci yang sama dengan Kalkulator) ================= */
 function showLock(msg){$('#lkov').hidden=false;$('#lkerr').textContent=msg||'';setTimeout(()=>$('#lkin').focus(),50);}

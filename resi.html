@@ -1619,8 +1619,18 @@ async function catatGaji(pend,now){
   ent.push({id:`r_${hashStr(ids)}_${o.items.length}`,tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
  });
  try{
+  /* Catatan resi lama yang angka sabunnya beda dibetulkan jadi jumlah paket. Tanggal, tarif, dan urutannya tetap.
+     Catatan manual tidak disentuh; baris yang sabunnya sudah dikoreksi sendiri juga dilewati. */
+  const lama=(await rpcAman('gajiList')).entries||[],byId=new Map(lama.map(e=>[String(e.id),e])),nm=s=>String(s).trim().replace(/\s+/g,' ').toLowerCase();
+  const betul=[];
+  ent.forEach(e=>{
+   const o=byId.get(e.id);if(!o||o.jenis!=='Resi'||(+o.sab||0)===e.sab)return;
+   if(lama.some(x=>x.jenis==='Koreksi'&&(+x.sab||0)!==0&&String(x.tgl)===String(o.tgl)&&nm(x.packer)===nm(o.packer)))return;
+   betul.push(Object.assign({},o,{sab:e.sab}));
+  });
   const r=await rpcAman('gajiSimpan',{entries:ent,lewatiAda:true});
-  return `${r.jumlah} catatan baru dikirim ke Google Sheets`+(r.dilewati?`, ${r.dilewati} sudah ada (tidak digandakan)`:'')+'.';
+  if(betul.length)await rpcAman('gajiSimpan',{entries:betul,lewatiAda:false});
+  return `${r.jumlah} catatan baru dikirim ke Google Sheets`+(r.dilewati?`, ${r.dilewati} sudah ada (tidak digandakan)`:'')+(betul.length?`, ${betul.length} catatan sabun lama dibetulkan`:'')+'.';
  }catch(e){
   const q=LSG('gj-pend',[]);q.push({t:'s',lewati:true,entries:ent});LSS('gj-pend',q);
   return `belum terkirim (${(e&&e.message)||e}). Tersimpan di perangkat ini dan dikirim otomatis dari halaman Gaji.`;
