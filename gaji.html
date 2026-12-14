@@ -59,6 +59,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .cell b{display:block;font:600 16px var(--font)}.cell span{display:block;font-size:12px;color:var(--mute)}
 .cell.z b{color:#b8bcc2;font-weight:500}
 .cell .dl{font-style:normal;font-size:11.5px;font-weight:700;margin-left:4px}.dl.dn{color:#c5221f}.dl.up{color:var(--ok)}
+.cell .eq{font-style:normal;font-size:11.5px;font-weight:700;margin-left:3px;color:var(--ink);white-space:nowrap}
 .tt b{font:700 16px var(--font)}
 .acts{display:flex;justify-content:flex-end;gap:0}
 .acts .ibtn{width:38px;height:38px}
@@ -360,8 +361,9 @@ async function flush(){
   setSync('ok');
  }catch(e){setSync('err',e.message);if(e.kode!=='KUNCI')toast(PEND.length?'Belum terkirim, akan dicoba lagi: '+e.message:e.message,3600);}
  flushing=false;render();
+ if(CONN.kunci&&PEND.length&&SYNC.state!=='err')flush();   /* perubahan yang dibuat saat proses kirim berjalan jangan menunggu */
 }
-const normE=x=>({id:String(x.id),tgl:String(x.tgl),packer:String(x.packer),reg:+x.reg||0,bub:+x.bub||0,sab:+x.sab||0,tr:+x.tr||0,tb:+x.tb||0,ts:+x.ts||0,jenis:String(x.jenis||'Manual'),lawan:String(x.lawan||''),cat:String(x.cat||''),grup:String(x.grup||''),ubah:+x.ubah||0});
+const normE=x=>({id:String(x.id),tgl:tglNorm(x.tgl)||String(x.tgl),packer:String(x.packer).trim().replace(/\s+/g,' '),reg:+x.reg||0,bub:+x.bub||0,sab:+x.sab||0,tr:+x.tr||0,tb:+x.tb||0,ts:+x.ts||0,jenis:String(x.jenis||'Manual'),lawan:String(x.jenis)==='Besok'?(tglNorm(x.lawan)||String(x.lawan||'')):String(x.lawan||''),cat:String(x.cat||''),grup:String(x.grup||''),ubah:+x.ubah||0});
 function commit(ents){ents.forEach(e=>{e.ubah=Date.now();});PEND.push({t:'s',entries:ents});LSS('gj-pend',PEND);render();flush();}
 function hapusIds(ids){PEND.push({t:'h',ids});LSS('gj-pend',PEND);render();flush();}
 
@@ -394,9 +396,10 @@ function inRange(r){return (!F.from||r.tgl>=F.from)&&(!F.to||r.tgl<=F.to)&&(!F.p
 
 function render(){
  drawSync();
- const all=buildRows(effective()),rows=all.filter(inRange);
+ const all=buildRows(effective());let rows=all.filter(inRange);
  /* packer & datalist */
  const names=[...new Map(all.map(r=>[r.nama.toLowerCase(),r.nama])).values()].sort((a,b)=>a.localeCompare(b,'id'));
+ if(F.packer&&!names.some(n=>n.toLowerCase()===F.packer.toLowerCase())){F.packer='';LSS('gj-filter',F);rows=all.filter(inRange);}   /* filter packer yang sudah tidak ada jangan diam-diam menyembunyikan data */
  $('#fPack').innerHTML='<option value="">Semua packer</option>'+names.map(n=>`<option value="${esc(n)}"${n.toLowerCase()===F.packer.toLowerCase()&&F.packer?' selected':''}>${esc(n)}</option>`).join('');
  $('#dlnames').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
  $('#chips').innerHTML=PRE.map(([k,l])=>`<button class="chp" type="button" data-pre="${k}" aria-pressed="${F.pre===k}">${l}</button>`).join('');
@@ -434,10 +437,10 @@ function render(){
 function cellHtml(l,c,a,d){
  /* angka utama = resi awal; plus/minus di sebelahnya = perubahan; nominal di bawah = total setelah perubahan */
  const b=c-d,dl=d?`<i class="dl ${d<0?'dn':'up'}">${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}</i>`:'',has=c||d;
- return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${has?fmtN(b):'–'}${dl}</b><span>${has?fmtRp(a):''}</span></div>`;
+ return `<div class="cell${has?'':' z'}" data-l="${l}"${d?` title="Resi awal ${fmtN(b)}, perubahan ${d<0?'\u2212':'+'}${fmtN(Math.abs(d))}, total ${fmtN(c)}"`:''}><b>${has?fmtN(b):'–'}${dl}${d?`<i class="eq">= ${fmtN(c)}</i>`:''}</b><span>${has?fmtRp(a):''}</span></div>`;
 }
 function rowHtml(r,byDate){
- return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}</div>
+ return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
   <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.dReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.dBub)}${cellHtml('Sabun',r.sab,r.aSab,r.dSab)}</div>
   <div class="tt"><b>${fmtRp(r.amt)}</b></div>
   <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Salin teks WhatsApp" aria-label="Salin teks WhatsApp">${IC.copy}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button></div></div>`;
@@ -588,7 +591,8 @@ document.addEventListener('click',e=>{
   const r=rowByKey(E.key),en=effective().find(x=>x.id===d.del);if(!en)return;
   const isEdit=en.jenis==='Bantu'||en.jenis==='Besok'||en.jenis==='Koreksi';
   const ids=isEdit&&en.grup?effective().filter(x=>x.grup===en.grup).map(x=>x.id):[en.id];
-  const msg=isEdit?'Batalkan perubahan ini? Jumlah di kedua packer kembali seperti semula.':'Hapus catatan ini dari gaji? Tidak bisa dikembalikan.';
+  const hasEdits=!isEdit&&r&&r.ents.some(x=>x.id!==en.id&&(x.jenis==='Bantu'||x.jenis==='Besok'||x.jenis==='Koreksi'));
+  const msg=isEdit?'Batalkan perubahan ini? Jumlah di kedua packer kembali seperti semula.':'Hapus catatan ini dari gaji? Tidak bisa dikembalikan.'+(hasEdits?'\n\nPERHATIAN: baris ini punya perubahan (bantu/besok/koreksi). Kalau catatan resi dihapus, perubahannya tetap ada dan total bisa jadi minus. Batalkan perubahannya dulu kalau perlu.':'');
   if(!confirm(msg))return;
   hapusIds(ids);toast(isEdit?'Perubahan dibatalkan':'Catatan dihapus');
   if(rowByKey(E.key))drawEdit();else closeOv();
