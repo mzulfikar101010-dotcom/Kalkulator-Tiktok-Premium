@@ -149,6 +149,7 @@ button.p.done::after{color:#b7f0c8}
 .dirrow .dtx{flex:1;min-width:180px}.dirrow .dtx b{display:block;font-size:13.5px}.dirrow .dtx span{color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="tema.css">
+<script src="nama.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -1195,7 +1196,7 @@ function sabunLines(o){
 }
 function cardHtml(o,i){
  return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span>${sabunLines(o)}</div></div>
- <label for="pk-${i}">Nama packer</label><input type="text" class="pkx" id="pk-${i}" data-i="${i}" value="${esc(o.cfg.packer)}" placeholder="Contoh: NITA" style="text-transform:uppercase" autocomplete="off">
+ <label for="pk-${i}">Nama packer</label><input type="text" class="pkx" data-nama id="pk-${i}" data-i="${i}" value="${esc(o.cfg.packer)}" placeholder="Contoh: NITA" style="text-transform:uppercase" autocomplete="off">
  <div class="cprods">${(()=>{const seen=new Set();return o.gs.map((g,j)=>{if(g.mix){if(seen.has(g.ck))return'';seen.add(g.ck);return mixHtml(g,i,j,o);}return oneHtml(g,i,j);}).join('');})()}</div>
  <div class="pact" id="pa-${i}">${actHtml(o,i)}</div></div>`;
 }
@@ -1568,6 +1569,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
 
 /* ================= Convert, tampilkan, simpan ZIP ================= */
 const packerKey=o=>o.cfg.packer.trim().toUpperCase();
+const ingatNama=()=>{try{PkHist.add(S.parts.map(o=>o.cfg.packer));}catch(e){}};   /* masuk riwayat nama packer */
 /* Kelompok resi yang nama produknya memuat "sabun" (huruf besar/kecil sama saja) dihitung terpisah dari jajan */
 const isSabun=g=>/sabun/i.test((g&&g.name)||'');
 function sabunTot(gs){const s=gs.filter(isSabun);return{sResi:s.reduce((a,g)=>a+g.items.length,0),sPaket:s.reduce((a,g)=>a+g.qty,0)};}
@@ -1640,6 +1642,7 @@ async function convertAll(){
  if(S.cbusy)return;
  const parts=S.parts,bad=parts.findIndex(o=>!o.cfg.packer.trim());
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
+ ingatNama();
  const pend=parts.map((o,i)=>[o,i]).filter(([o])=>!o.cfg.res);
  if(!pend.length)return;
  const miss=missingList().filter(x=>x.st==='none'||x.st==='kosong');
@@ -1741,6 +1744,7 @@ async function saveInfoZip(){
  if(S.cbusy||!S.parts.length)return;
  const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
+ ingatNama();
  if(!sudahSimpan('info','Halaman keterangan ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
  const dir=await dirReady('info',true);
  S.cbusy=true;updSummary();
@@ -1771,6 +1775,7 @@ async function saveInfoPageZip(){
  if(S.cbusy||!S.parts.length)return;
  const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
+ ingatNama();
  if(!sudahSimpan('infopg','Halaman informasi ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
  const dir=await dirReady('infopg',true);
  S.cbusy=true;updSummary();

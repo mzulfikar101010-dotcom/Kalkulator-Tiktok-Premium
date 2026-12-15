@@ -128,6 +128,9 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .qc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font:500 13px var(--font);color:var(--ink)}
 .qc:hover{background:var(--line-2)}.qc[aria-pressed=true]{background:var(--acc-soft);border-color:transparent;color:var(--acc);font-weight:600}
 .pv:has(.pl:empty){display:none}
+.pkr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-2)}
+.pkr>div{display:flex;flex-direction:column}.pkr small{color:var(--mute);font-size:12.5px}
+#pkmgr{border:1px solid var(--line);border-radius:10px;width:40px;height:40px}
 .sc{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:400 14px/1.5 var(--font);resize:vertical}
 .slip{display:block;width:100%;min-height:80px;border:1px solid var(--line);border-radius:8px;margin:8px 0 16px}
 .sbar{position:sticky;bottom:-22px;margin-bottom:-22px;background:#fff;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 0 22px}
@@ -164,6 +167,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 @media(max-width:560px){.dbpill span{display:none}.dbpill{padding:8px}}
 .pendbar{margin-bottom:14px;align-items:center}.pendbar button{margin-left:auto}
 </style>
+<script src="nama.js"></script>
 </head>
 <body class="gaji">
 <header class="appbar">
@@ -183,7 +187,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
   <div class="chips" id="chips"></div>
   <div class="frow">
    <div class="dt"><button type="button" class="rf" id="rf" aria-haspopup="dialog" aria-expanded="false" aria-label="Pilih rentang tanggal"><span id="rfA"></span><i>-</i><span id="rfB"></span><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button><div class="rp" id="rp" role="dialog" aria-label="Kalender" hidden></div></div>
-   <select id="fPack" aria-label="Packer"></select>
+   <select id="fPack" aria-label="Packer"></select><button class="ibtn" type="button" id="pkmgr" title="Ubah nama packer" aria-label="Ubah nama packer"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg></button>
    <div class="grow-r"><button class="btn2 p" id="addbtn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah</button></div>
   </div>
  </div>
@@ -630,12 +634,59 @@ function openDel(key){
  };
 }
 
+/* ---------- Ubah nama packer (betulkan typo di semua catatan) ---------- */
+const nmk=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+function openRen(pilih,err){
+ const rows=buildRows(effective()),by=new Map();
+ rows.forEach(r=>{const k=nmk(r.nama);if(!by.has(k))by.set(k,{nama:r.nama,hari:0});by.get(k).hari++;});
+ const L=[...by.values()].sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
+ $('#dialog').innerHTML=`<h3>Ubah nama packer</h3><p class="sub">Nama diganti di <b>semua</b> catatan gaji packer itu, di semua tanggal, termasuk catatan "dibantu".</p>
+  ${L.length?L.map(x=>nmk(x.nama)===nmk(pilih)?`<div class="pkr"><b>${esc(x.nama)}</b><small>${x.hari} hari</small></div>
+   <label class="fl" for="rNew">Nama yang benar</label><input type="text" id="rNew" value="${esc(x.nama)}" autocomplete="off" style="text-transform:uppercase">
+   <div class="errm" role="alert">${esc(err||'')}</div>
+   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button class="btn2" type="button" id="rBack">Kembali</button><button class="btn2 p" type="button" id="rOk">Simpan nama</button></div>`
+   :pilih?'':`<div class="pkr"><div><b>${esc(x.nama)}</b><small>${x.hari} hari</small></div><button class="btn2" type="button" data-ren="${esc(x.nama)}">Ubah</button></div>`).join(''):'<p class="sub">Belum ada data packer.</p>'}
+  ${pilih?'':'<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn2" type="button" data-x>Tutup</button></div>'}`;
+ $('#ovd').classList.add('show');
+ document.querySelectorAll('[data-ren]').forEach(b=>b.onclick=()=>openRen(b.dataset.ren));
+ if(pilih&&$('#rNew')){
+  const inp=$('#rNew');inp.focus();inp.select();
+  $('#rBack').onclick=()=>openRen('');
+  const simpan=()=>{const e=renamePacker(pilih,inp.value);if(e)openRen(pilih,e);};
+  $('#rOk').onclick=simpan;inp.onkeydown=e=>{if(e.key==='Enter')simpan();};
+ }
+}
+function renamePacker(lama,baru){
+ baru=PkHist.canon(baru);
+ if(!baru)return 'Isi nama yang benar.';
+ if(baru===lama)return 'Namanya masih sama.';
+ const eff=effective(),ada=eff.some(e=>nmk(e.packer)===nmk(baru)&&nmk(baru)!==nmk(lama));
+ if(ada&&!confirm(`Nama "${baru}" sudah ada. Catatan ${lama} akan digabung ke ${baru}. Lanjutkan?`))return 'Dibatalkan.';
+ const ubah=[];
+ eff.forEach(e=>{
+  const x=Object.assign({},e);let c=false;
+  if(nmk(e.packer)===nmk(lama)){x.packer=baru;c=true;}
+  if(e.jenis==='Bantu'&&nmk(e.lawan)===nmk(lama)){x.lawan=baru;c=true;}
+  if(c)ubah.push(x);   /* ubah (urutan riwayat) dipertahankan, jadi hitungan tidak bergeser */
+ });
+ if(!ubah.length)return 'Tidak ada catatan dengan nama itu.';
+ /* catatan slip yang diketik sendiri ikut pindah ke nama baru */
+ try{const o=JSON.parse(localStorage.getItem('gj-cat'))||{},n={};
+  Object.keys(o).forEach(k=>{const i=k.indexOf('|'),nk=nmk(k.slice(i+1))===nmk(lama)?k.slice(0,i)+'|'+baru.toLowerCase():k;n[nk]=n[nk]?n[nk]+'\n'+o[k]:o[k];});
+  localStorage.setItem('gj-cat',JSON.stringify(n));}catch(e){}
+ try{PkHist.rename(lama,baru);}catch(e){}
+ if(nmk(F.packer)===nmk(lama)){F.packer=baru;LSS('gj-filter',F);}
+ PEND.push({t:'s',entries:ubah});LSS('gj-pend',PEND);render();flush();
+ closeOv();toast(`${lama} diganti jadi ${baru} (${ubah.length} catatan)`);
+ return '';
+}
+
 /* ---------- Tambah manual ---------- */
 function openAdd(){
  const rt=rates();
  $('#dialog').innerHTML=`<h3>Tambah gaji manual</h3><p class="sub">Untuk packer yang tidak lewat Convert. Kalau nama dan tanggalnya sudah ada, jumlahnya ditambahkan ke baris itu.</p>
   <label class="fl" style="margin-top:6px" for="aTgl">Tanggal</label><input type="date" id="aTgl" value="${F.from&&F.from===F.to?F.from:today()}">
-  <label class="fl" for="aNama">Nama packer</label><input type="text" id="aNama" list="dlnames" autocomplete="off" placeholder="Nama packer">
+  <label class="fl" for="aNama">Nama packer</label><input type="text" id="aNama" data-nama autocomplete="off" placeholder="Nama packer">
   <label class="fl">Jumlah paket</label><div class="takes"><div><label for="aR">Reguler</label><input type="number" id="aR" min="0" inputmode="numeric" value="0"></div><div><label for="aB">KG bubble</label><input type="number" id="aB" min="0" inputmode="numeric" value="0"></div><div><label for="aS">Sabun</label><input type="number" id="aS" min="0" inputmode="numeric" value="0"></div></div>
   <label class="fl" for="aCat">Catatan <span style="font-weight:400">(boleh kosong)</span></label><input type="text" id="aCat" maxlength="120" autocomplete="off">
   <div class="errm" id="aErr" role="alert"></div>
@@ -647,6 +698,7 @@ function openAdd(){
   if(!nama)return $('#aErr').textContent='Isi nama packer.';
   if(!R&&!B&&!S)return $('#aErr').textContent='Isi jumlah paket.';
   const r2=ratesAt(tgl,nama);
+  try{PkHist.add([nama]);}catch(e){}
   commit([{id:uid('m_'),tgl,packer:nama,reg:R,bub:B,sab:S,tr:r2.tr,tb:r2.tb,ts:r2.ts,jenis:'Manual',lawan:'',cat:$('#aCat').value.trim(),grup:''}]);
   closeOv();toast('Tersimpan');
  };
@@ -674,6 +726,7 @@ document.addEventListener('click',e=>{
  if(d.copypacker){openJpg(buildRows(effective()).filter(inRange).sort((a,b)=>a.tgl.localeCompare(b.tgl)));return;}
  if(d.copyday){openJpg(buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id')));return;}
  if(d.edit)return openEdit(d.edit);
+ if(t.id==='pkmgr')return openRen('');
  if(d.hapus)return openDel(d.hapus);
  if(t.id==='retry'||t.id==='sync'){flush();return;}
  if(t.id==='addbtn')return openAdd();
