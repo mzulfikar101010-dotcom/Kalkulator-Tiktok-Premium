@@ -128,6 +128,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .qc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font:500 13px var(--font);color:var(--ink)}
 .qc:hover{background:var(--line-2)}.qc[aria-pressed=true]{background:var(--acc-soft);border-color:transparent;color:var(--acc);font-weight:600}
 .pv:has(.pl:empty){display:none}
+.lnk{border:0;background:none;color:var(--acc);font:600 13px var(--font);padding:0 0 0 6px;cursor:pointer;text-decoration:underline}
 .pkr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-2)}
 .pkr>div{display:flex;flex-direction:column}.pkr small{color:var(--mute);font-size:12.5px}
 #pkmgr{border:1px solid var(--line);border-radius:10px;width:40px;height:40px}
@@ -593,7 +594,7 @@ function drawEdit(){
  const show=E.mode==='koreksi'?cats:cats.filter(([k])=>c[k]>0);
  const modes=[['bantu','Dibantu teman',IC.users],['besok','Dipacking besok',IC.cal],['koreksi','Koreksi jumlah',IC.fix]];
  const hist=r.ents.slice().reverse();
- $('#drawer').innerHTML=`<header><div><h3>${esc(r.nama)}</h3><p>${dlong(r.tgl)}</p></div><button class="ibtn" type="button" data-x aria-label="Tutup">${IC.x}</button></header>
+ $('#drawer').innerHTML=`<header><div><h3>${esc(r.nama)} <button class="lnk" type="button" data-rensatu="${esc(r.key)}">Ubah nama</button></h3><p>${dlong(r.tgl)}</p></div><button class="ibtn" type="button" data-x aria-label="Tutup">${IC.x}</button></header>
  <div class="body">
   <div class="now"><div><small>Reguler</small><b>${fmtN(c.reg)}</b></div><div><small>KG bubble</small><b>${fmtN(c.bub)}</b></div><div><small>Sabun</small><b>${fmtN(c.sab)}</b></div></div>
   <div class="modes">${modes.map(([k,l,ic])=>`<button class="mode" type="button" data-mode="${k}" aria-pressed="${E.mode===k}">${ic}${l}</button>`).join('')}</div>
@@ -689,29 +690,43 @@ function openRen(pilih,err){
   $('#rOk').onclick=simpan;inp.onkeydown=e=>{if(e.key==='Enter')simpan();};
  }
 }
-function renamePacker(lama,baru){
+function renamePacker(lama,baru,tgl){
+ /* tgl diisi = ganti nama hanya di baris tanggal itu; kosong = semua tanggal */
  baru=PkHist.canon(baru);
  if(!baru)return 'Isi nama yang benar.';
  if(baru===lama)return 'Namanya masih sama.';
- const eff=effective(),ada=eff.some(e=>nmk(e.packer)===nmk(baru)&&nmk(baru)!==nmk(lama));
- if(ada&&!confirm(`Nama "${baru}" sudah ada. Catatan ${lama} akan digabung ke ${baru}. Lanjutkan?`))return 'Dibatalkan.';
+ const eff=effective(),cakup=e=>!tgl||e.tgl===tgl,ada=eff.some(e=>cakup(e)&&nmk(e.packer)===nmk(baru)&&nmk(baru)!==nmk(lama));
+ if(ada&&!confirm(`Nama "${baru}" sudah ada${tgl?' di tanggal ini':''}. Catatan ${lama} akan digabung ke ${baru}. Lanjutkan?`))return 'Dibatalkan.';
  const ubah=[];
  eff.forEach(e=>{
   const x=Object.assign({},e);let c=false;
-  if(nmk(e.packer)===nmk(lama)){x.packer=baru;c=true;}
-  if(e.jenis==='Bantu'&&nmk(e.lawan)===nmk(lama)){x.lawan=baru;c=true;}
+  if(cakup(e)&&nmk(e.packer)===nmk(lama)){x.packer=baru;c=true;}
+  if(cakup(e)&&e.jenis==='Bantu'&&nmk(e.lawan)===nmk(lama)){x.lawan=baru;c=true;}
   if(c)ubah.push(x);   /* ubah (urutan riwayat) dipertahankan, jadi hitungan tidak bergeser */
  });
  if(!ubah.length)return 'Tidak ada catatan dengan nama itu.';
  /* catatan slip yang diketik sendiri ikut pindah ke nama baru */
  try{const o=JSON.parse(localStorage.getItem('gj-cat'))||{},n={};
-  Object.keys(o).forEach(k=>{const i=k.indexOf('|'),nk=nmk(k.slice(i+1))===nmk(lama)?k.slice(0,i)+'|'+baru.toLowerCase():k;n[nk]=n[nk]?n[nk]+'\n'+o[k]:o[k];});
+  Object.keys(o).forEach(k=>{const i=k.indexOf('|'),nk=nmk(k.slice(i+1))===nmk(lama)&&(!tgl||k.slice(0,i)===tgl)?k.slice(0,i)+'|'+baru.toLowerCase():k;n[nk]=n[nk]?n[nk]+'\n'+o[k]:o[k];});
   localStorage.setItem('gj-cat',JSON.stringify(n));}catch(e){}
- try{PkHist.rename(lama,baru);}catch(e){}
- if(nmk(F.packer)===nmk(lama)){F.packer=baru;LSS('gj-filter',F);}
+ try{tgl?PkHist.add([baru]):PkHist.rename(lama,baru);}catch(e){}
+ if(!tgl&&nmk(F.packer)===nmk(lama)){F.packer=baru;LSS('gj-filter',F);}
  PEND.push({t:'s',entries:ubah});LSS('gj-pend',PEND);render();flush();
- closeOv();toast(`${lama} diganti jadi ${baru} (${ubah.length} catatan)`);
+ closeOv();toast(`${lama} diganti jadi ${baru}${tgl?' (hanya '+dshort(tgl)+')':''}`);
  return '';
+}
+
+/* Ganti nama hanya di satu baris (satu packer, satu tanggal) */
+function openRenRow(key){
+ const r=rowByKey(key);if(!r)return;
+ $('#dialog').innerHTML=`<h3>Ubah nama di baris ini</h3><p class="sub">Hanya untuk ${esc(r.nama)} pada <b>${dlong(r.tgl)}</b>. Tanggal lain tidak berubah.</p>
+  <label class="fl" for="rrNew">Nama yang benar</label><input type="text" id="rrNew" data-nama value="${esc(r.nama)}" autocomplete="off" style="text-transform:uppercase">
+  <div class="errm" role="alert" id="rrErr"></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button class="btn2" type="button" data-x>Batal</button><button class="btn2 p" type="button" id="rrOk">Simpan nama</button></div>`;
+ $('#ovd').classList.add('show');
+ const inp=$('#rrNew');inp.focus();inp.select();
+ const simpan=()=>{const e=renamePacker(r.nama,inp.value,r.tgl);if(e)$('#rrErr').textContent=e;};
+ $('#rrOk').onclick=simpan;inp.onkeydown=e=>{if(e.key==='Enter')simpan();};
 }
 
 /* ---------- Tambah manual ---------- */
@@ -760,6 +775,7 @@ document.addEventListener('click',e=>{
  if(d.copyday){openJpg(buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id')));return;}
  if(d.edit)return openEdit(d.edit);
  if(t.id==='pkmgr')return openRen('');
+ if(d.rensatu){closeOv();return openRenRow(d.rensatu);}
  if(d.hapus)return openDel(d.hapus);
  if(t.id==='retry'||t.id==='sync'){flush();return;}
  if(t.id==='addbtn')return openAdd();
