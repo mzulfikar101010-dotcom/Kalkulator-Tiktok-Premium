@@ -321,11 +321,27 @@ const catGet=k=>{try{return (JSON.parse(localStorage.getItem('gj-cat'))||{})[k]|
 const catSet=(k,v)=>{try{const o=JSON.parse(localStorage.getItem('gj-cat'))||{};if(v.trim())o[k]=v;else delete o[k];localStorage.setItem('gj-cat',JSON.stringify(o));}catch(e){}};
 const JF='Inter,Roboto,system-ui,Arial,sans-serif';
 
-/* Angka per jenis: n = print otomatis (dari resi), d = penyesuaian (bantu, besok, koreksi, manual) */
+/* Angka per jenis: n = print otomatis (dari resi); adj = tiap penyesuaian satu per satu (bantu, sisa/besok, koreksi, manual), urut waktu */
+function slipLabel(e,tgl){
+ const neg=(e.reg+e.bub+e.sab)<0;
+ if(e.jenis==='Bantu')return neg?`dibantu ${e.lawan}`:`bantu packing dari ${e.lawan}`;
+ if(e.jenis==='Besok'){
+  const lw=tglNorm(e.lawan),dd=lw?hariTgl(lw):null;
+  if(!neg)return dd?`sisa dari ${dd}`:'sisa dari hari sebelumnya';
+  if(!dd)return 'dipacking di hari lain';
+  return lw===addDays(tgl,1)?`dipacking besok (${dd})`:`dipacking ${dd}`;
+ }
+ return e.jenis==='Koreksi'?'koreksi jumlah':'tambahan manual';
+}
 function slipData(r){
+ const ents=r.ents.slice().sort((a,b)=>(a.ubah||0)-(b.ubah||0));
  return [['Reguler','Reguler','reg','tr'],['KG bubble','KG Bubble','bub','tb'],['sabun','Sabun','sab','ts']].map(([l,L,k,t])=>{
-  const x={l,L,rate:r[t],n:0,na:0,d:0,da:0};
-  r.ents.forEach(e=>{const a=e[k]*e[t];if(e.jenis==='Resi'){x.n+=e[k];x.na+=a;}else{x.d+=e[k];x.da+=a;}});
+  const x={l,L,rate:r[t],n:0,na:0,d:0,da:0,adj:[]};
+  ents.forEach(e=>{
+   const a=e[k]*e[t];
+   if(e.jenis==='Resi'){x.n+=e[k];x.na+=a;}
+   else if(e[k]){x.d+=e[k];x.da+=a;x.adj.push({v:e[k],a,rate:e[t],label:slipLabel(e,r.tgl)});}
+  });
   return x;
  });
 }
@@ -373,16 +389,25 @@ function slipCanvas(r,catatan){
  garis(196,'#000');
  y=296;
 
- const D=slipData(r),auto=D.filter(x=>x.n),ubah=D.filter(x=>x.d||x.da);
+ const D=slipData(r),auto=D.filter(x=>x.n),ubah=D.filter(x=>x.adj.length);
  if(auto.length){judul('Print Otomatis');auto.forEach(x=>poin([`Paket ${x.l} `,[String(x.n),true],kali(x.n,x.rate,x.na)],true));}
- if(ubah.length){judul('Penyesuaian Paket');ubah.forEach(x=>poin([`Paket ${x.l} `,[(x.d<0?'-':'+')+Math.abs(x.d),true,x.d<0?'#f11616':'#2a7a1f'],kali(x.d,x.rate,x.da)],true));}
+ if(ubah.length){
+  judul('Penyesuaian Paket');
+  /* tiap penyesuaian ditulis sendiri-sendiri beserta sebabnya, tidak digabung, supaya jelas dari mana angkanya */
+  ubah.forEach(x=>x.adj.forEach(a=>{
+   poin([`Paket ${x.l} `,[(a.v<0?'-':'+')+Math.abs(a.v),true,a.v<0?'#f11616':'#2a7a1f'],kali(a.v,a.rate,a.a)],true);
+   const yy=y-36,lb=a.label;ops.push(c=>{c.font=`400 36px ${JF}`;c.fillStyle='#666';c.textAlign='left';c.fillText(lb,TX,yy);});y+=30;
+  }));
+ }
  const baris=catatan.split('\n').map(s=>s.replace(/^\s*[-•*]\s+/,'').trim()).filter(Boolean);
  if(baris.length){judul('Catatan :');baris.forEach(s=>poin([s],true));}
- const tot=D.filter(x=>x.n||x.d||x.da);
+ const tot=D.filter(x=>x.n||x.adj.length);
  if(tot.length){
   judul('Kesimpulan :');
   tot.forEach(x=>{
-   const n=x.n+x.d,a=x.na+x.da,awal=x.n&&x.d?`${x.n} ${x.d<0?'-':'+'} ${Math.abs(x.d)} = `:'';
+   const n=x.n+x.d,a=x.na+x.da,tok=(x.n?[x.n]:[]).concat(x.adj.map(z=>z.v));
+   /* mis. 14 + 20 - 30 = 4: semua yang dijumlahkan terlihat berurutan */
+   const awal=tok.length>1?tok.map((v,i)=>i?` ${v<0?'-':'+'} ${Math.abs(v)}`:String(v)).join('')+' = ':'';
    poin([`Total Paket ${x.L} :`],true);
    poin([awal,[String(n),true],Math.round(n*x.rate)===Math.round(a)?` x ${fmtN(x.rate)} = ${rp(a)}`:` = ${rp(a)}`],false);
   });
@@ -407,19 +432,27 @@ async function openJpg(rows){
   <textarea id="sc${i}" class="sc" rows="3">${esc(catGet(r.key))}</textarea><img class="slip" id="si${i}" alt="Slip gaji ${esc(r.nama)} ${dshort(r.tgl)}">`).join('')}
   <div class="sbar"><button class="btn2" type="button" data-x>Tutup</button><button class="btn2" type="button" id="sUnduh">Unduh JPG</button><button class="btn2 p" type="button" id="sBagi" hidden>Bagikan</button></div>`;
  $('#ovd').classList.add('show');
- const versi=[];
- const gambar=async i=>{
-  const r=rows[i],v=versi[i]=(versi[i]||0)+1,cv=slipCanvas(r,$('#sc'+i).value),blob=await jpgBlob(cv),img=$('#si'+i);
-  if(v!==versi[i]||!img)return;
+ const versi=[],tmr=[],kerja=[];
+ /* gambar sekali saja (satu kali encode JPG): hasilnya dipakai untuk pratinjau sekaligus file unduhan */
+ const gambar=i=>kerja[i]=(async()=>{
+  const r=rows[i],v=versi[i]=(versi[i]||0)+1,img=$('#si'+i);
+  if(img)img.style.opacity='.45';
+  await new Promise(ok=>setTimeout(ok,20));   /* beri kesempatan layar menampilkan keadaan "memperbarui" */
+  if(v!==versi[i]||!document.contains(img))return;
+  const blob=await jpgBlob(slipCanvas(r,$('#sc'+i).value));
+  if(v!==versi[i]||!document.contains(img))return;
   files[i]=new File([blob],`Gaji-${r.nama.replace(/[^\p{L}\p{N}]+/gu,'-')}-${r.tgl}.jpg`,{type:'image/jpeg'});
-  img.src=cv.toDataURL('image/jpeg',0.8);
- };
- rows.forEach((r,i)=>{$('#sc'+i).oninput=e=>{catSet(r.key,e.target.value);gambar(i);};});
+  const lama=img.src;img.src=URL.createObjectURL(files[i]);img.style.opacity='';
+  if(lama.startsWith('blob:'))URL.revokeObjectURL(lama);
+ })();
+ /* ketikan beruntun digabung: gambar ulang baru dibuat sebentar setelah berhenti mengetik */
+ rows.forEach((r,i)=>{$('#sc'+i).oninput=e=>{catSet(r.key,e.target.value);clearTimeout(tmr[i]);$('#si'+i).style.opacity='.45';tmr[i]=setTimeout(()=>gambar(i),350);};});
+ const tunggu=async()=>{tmr.forEach((t,i)=>{if(t){clearTimeout(t);tmr[i]=0;gambar(i);}});await Promise.all(kerja);};
  const bagi=$('#sBagi'),unduh=$('#sUnduh');
  await Promise.all(rows.map((r,i)=>gambar(i)));
  if(navigator.canShare&&navigator.canShare({files}))bagi.hidden=false;
- bagi.onclick=()=>navigator.share({files}).catch(e=>{if(e.name!=='AbortError')toast('Tidak bisa dibagikan, pakai Unduh JPG');});
- unduh.onclick=()=>files.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);},i*400));
+ bagi.onclick=async()=>{await tunggu();navigator.share({files:files.filter(Boolean)}).catch(e=>{if(e.name!=='AbortError')toast('Tidak bisa dibagikan, pakai Unduh JPG');});};
+ unduh.onclick=async()=>{await tunggu();files.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);},i*400));};
 }
 
 
