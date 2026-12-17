@@ -259,8 +259,8 @@ button.p.done::after{color:#b7f0c8}
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
  <div class="setrow"><h4>Tarif gaji packer (per paket)</h4>
-  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun".</div>
-  <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"></div></div>
+  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun". Donatello = paket yang namanya ada kata "Donatello".</div>
+  <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"> &nbsp;Donatello Rp <input type="number" id="settd" min="0" style="width:90px;font-size:17px"></div></div>
  <div class="setrow"><h4>Database</h4>
   <div class="sub" style="margin:0 0 8px" id="setdb"></div>
   <button type="button" id="setdbref">Muat ulang database</button></div>
@@ -816,7 +816,7 @@ const CONN={url:SCRIPT_URL,kunci:LSG('pj-kunci','')};
 const DB={items:LSG('pj-items',[]),pakets:LSG('pj-paketdb',[]),state:'',err:'',ts:LSG('rr_dbts',0)};
 if(!Array.isArray(DB.items))DB.items=[];if(!Array.isArray(DB.pakets))DB.pakets=[];
 let ALIAS=LSG('rr_alias',{});   /* nama di resi -> id paket (kalau namanya tidak persis sama dengan di database) */
-const CFG=Object.assign({minPaket:7,tarifReg:650,tarifBub:750,tarifSab:250},LSG('rr_cfg',{}));
+const CFG=Object.assign({minPaket:7,tarifReg:650,tarifBub:750,tarifSab:250,tarifDon:450},LSG('rr_cfg',{}));
 const saveCfg=()=>LSS('rr_cfg',CFG);
 const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0,stok:x.stok==null?null:Math.round(Number(x.stok)||0)});
 /* Batas "stok tinggal sedikit" (pcs). Diatur di Kalkulator > Database barang, berlaku untuk semua perangkat. */
@@ -1169,7 +1169,7 @@ function renderDirs(){
  $('#dirrows').innerHTML=Object.keys(DIR_LABEL).map(k=>`<div class="dirrow"><div class="dtx"><b>${DIR_LABEL[k]}</b><span>${DIRS[k]?'Folder: '+esc(DIRS[k].name):(k==='zip'?'Belum dipilih (masuk ke folder Download browser)':'Belum dipilih (ikut folder ZIP)')}</span></div><div class="acts" style="margin:0"><button type="button" data-dp="${k}" ${canDir?'':'disabled'}>${DIRS[k]?'Ganti':'Pilih folder…'}</button>${DIRS[k]?`<button type="button" class="x" data-dc="${k}">Hapus</button>`:''}</div></div>`).join('');
 }
 function renderSet(){
- $('#setmin').value=CFG.minPaket;$('#settr').value=CFG.tarifReg;$('#settb').value=CFG.tarifBub;$('#setts').value=CFG.tarifSab;
+ $('#setmin').value=CFG.minPaket;$('#settr').value=CFG.tarifReg;$('#settb').value=CFG.tarifBub;$('#setts').value=CFG.tarifSab;$('#settd').value=CFG.tarifDon;
  renderDirs();
  $('#dirnote').textContent=canDir?'Browser tidak memberi tahu alamat lengkap folder, hanya namanya. Folder bisa di mana saja, termasuk flashdisk atau folder Google Drive/OneDrive di PC.':'Browser ini tidak mendukung pilih folder. Pakai Chrome atau Edge di PC. Untuk sementara file masuk ke folder Download.';
  updDb();
@@ -1178,7 +1178,7 @@ $('#setbtn').onclick=()=>{renderSet();$('#setov').classList.add('show');};
 $('#setclose').onclick=()=>$('#setov').classList.remove('show');
 $('#setov').addEventListener('click',e=>{if(e.target===$('#setov'))$('#setov').classList.remove('show');});
 $('#setmin').onchange=e=>{const n=Math.max(1,Math.min(999,Math.round(+e.target.value)||7));CFG.minPaket=n;saveCfg();e.target.value=n;S.parts.forEach(invalidate);render();};
-[['#settr','tarifReg',650],['#settb','tarifBub',750],['#setts','tarifSab',250]].forEach(([sel,key,def])=>{$(sel).onchange=e=>{const n=Math.max(0,Math.round(+e.target.value));CFG[key]=Number.isFinite(n)&&e.target.value!==''?n:def;saveCfg();e.target.value=CFG[key];};});
+[['#settr','tarifReg',650],['#settb','tarifBub',750],['#setts','tarifSab',250],['#settd','tarifDon',450]].forEach(([sel,key,def])=>{$(sel).onchange=e=>{const n=Math.max(0,Math.round(+e.target.value));CFG[key]=Number.isFinite(n)&&e.target.value!==''?n:def;saveCfg();e.target.value=CFG[key];};});
 $('#dirrows').addEventListener('click',async e=>{
  const pk=e.target.closest('[data-dp]'),cl=e.target.closest('[data-dc]');
  if(pk){
@@ -1277,9 +1277,11 @@ function mixHtml(g,i,j,o){
   +g.prods.map((pr,p)=>{const k=imgKey(g,pr),im=S.imgs[k];return`<div class="mixp">${thumbHtml(i,j,p,pr,k)}<div class="t"><b style="text-transform:uppercase;font-size:13px;overflow-wrap:anywhere;display:block">${esc(pr.name)}</b>${im?`<button class="x" type="button" data-gd="${i}|${j}|${p}">Hapus gambar</button>`:''}</div></div>`;}).join('')+'</div>';
 }
 function sabunLines(o){
- const t=sabunTot(o.gs);if(!(t.sResi>0||t.sPaket>0))return'';
- const jr=o.gs.reduce((a,g)=>a+g.items.length,0)-t.sResi,jp=o.gs.reduce((a,g)=>a+g.qty,0)-t.sPaket;
- return`<span>Jajan ${jp} paket ${jr} resi</span><span>Sabun ${t.sPaket} paket ${t.sResi} resi</span>`;
+ const t=sabunTot(o.gs),d=o.gs.filter(isDonatello),dr=d.reduce((a,g)=>a+g.items.length,0),dp=d.reduce((a,g)=>a+g.qty,0);
+ const sab=o.gs.filter(g=>isSabun(g)&&!isDonatello(g)),sr=sab.reduce((a,g)=>a+g.items.length,0),sp=sab.reduce((a,g)=>a+g.qty,0);
+ if(!(sr>0||sp>0||dr>0||dp>0))return'';
+ const jr=o.gs.reduce((a,g)=>a+g.items.length,0)-sr-dr,jp=o.gs.reduce((a,g)=>a+g.qty,0)-sp-dp;
+ return`<span>Jajan ${jp} paket ${jr} resi</span>`+(sp||sr?`<span>Sabun ${sp} paket ${sr} resi</span>`:'')+(dp||dr?`<span>Donatello ${dp} paket ${dr} resi</span>`:'');
 }
 function cardHtml(o,i){
  return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span>${sabunLines(o)}</div></div>
@@ -1422,17 +1424,19 @@ async function placePrintTime(pg,font,sc,pv,pn,pw,ph,now){
 const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
 /* ---- Halaman Informasi (satu kali di paling depan tiap packer) ----
-   Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"), Sabun (nama ada "sabun").
-   Tiap kategori punya tarif per paket (Pengaturan). Kategori KG Bubble dan Sabun disembunyikan kalau kosong. */
+   Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"), Sabun (nama ada "sabun"),
+   Donatello (nama paket ada "Donatello", didahulukan dari kategori lain). Tiap kategori punya tarif per paket (Pengaturan).
+   Kategori selain Reguler disembunyikan kalau kosong. */
+const isDonatello=g=>/donatello/i.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
 function infoTot(gs){
- const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0}};
- gs.forEach(g=>{const c=isSabun(g)?'sab':(noteFor(g.mix?g.prods.map(p=>p.name):[g.name])?'bub':'reg');t[c].r+=g.items.length;t[c].p+=g.qty;});
+ const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
+ gs.forEach(g=>{const c=isDonatello(g)?'don':isSabun(g)?'sab':(noteFor(g.mix?g.prods.map(p=>p.name):[g.name])?'bub':'reg');t[c].r+=g.items.length;t[c].p+=g.qty;});
  return t;
 }
 const fmtRp=n=>'Rp'+String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function addInfoPage(out,F,W,H,I){
  const{bold,reg}=F,{rgb}=PDFLib,pg=out.addPage([W,H]),k=W/1414,sy=H/2000;
- const Y=v=>H-v*sy,fs=58*k,T=I.tot||{reg:{r:I.resi||0,p:I.paket||0},bub:{r:0,p:0},sab:{r:0,p:0}};
+ const Y=v=>H-v*sy,fs=58*k,T=I.tot||{reg:{r:I.resi||0,p:I.paket||0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
  pg.drawText('Informasi:',{x:72*k,y:Y(140),size:80*k,font:bold});
  /* Packer di kanan atas, nama packer tebal */
  const lab='Packer : ',pn=String(I.packer);let ps=fs;
@@ -1441,20 +1445,23 @@ function addInfoPage(out,F,W,H,I){
  pg.drawText(lab,{x:px,y:Y(138),size:ps,font:reg});
  pg.drawText(pn,{x:px+reg.widthOfTextAtSize(lab,ps),y:Y(138),size:ps,font:bold});
  /* blok kategori */
- const defs=[['Reguler','reg',CFG.tarifReg,true],['KG Bubble','bub',CFG.tarifBub,false],['Sabun','sab',CFG.tarifSab,false]];
+ const defs=[['Reguler','reg',CFG.tarifReg,true],['KG Bubble','bub',CFG.tarifBub,false],['Sabun','sab',CFG.tarifSab,false],['Donatello','don',CFG.tarifDon,false]]
+  .filter(([,key,,always])=>always||(T[key]&&(T[key].r>0||T[key].p>0)));
+ /* 4 kategori sekaligus dibuat lebih rapat supaya tidak menabrak bagian Catatan */
+ const rapat=defs.length>3,st=rapat?150:191,o2=rapat?62:76,ol=rapat?94:114,fc=rapat?50*k:fs;
  let y=291,total=0;
- for(const[nm,key,rate,always]of defs){
-  const c=T[key];if(!always&&!(c.r>0||c.p>0))continue;
+ for(const[nm,key,rate]of defs){
+  const c=T[key];
   const sub=c.p*rate;total+=sub;
-  let l1=`Resi ${nm} : ${c.r}`,l2=`Paket ${nm} : ${c.p} \u00D7 ${rate} = ${fmtRp(sub)}`,f2=fs;
+  let l1=`Resi ${nm} : ${c.r}`,l2=`Paket ${nm} : ${c.p} \u00D7 ${rate} = ${fmtRp(sub)}`,f2=fc;
   while(f2>8*k&&reg.widthOfTextAtSize(l2,f2)>1230*k)f2-=.5;
-  pg.drawText(l1,{x:78*k,y:Y(y),size:fs,font:reg});
-  pg.drawText(l2,{x:78*k,y:Y(y+76),size:f2,font:reg});
-  pg.drawLine({start:{x:80*k,y:Y(y+114)},end:{x:1297*k,y:Y(y+114)},thickness:Math.max(.8,3*k),color:rgb(.8,.8,.8)});
-  y+=191;
+  pg.drawText(l1,{x:78*k,y:Y(y),size:fc,font:reg});
+  pg.drawText(l2,{x:78*k,y:Y(y+o2),size:f2,font:reg});
+  pg.drawLine({start:{x:80*k,y:Y(y+ol)},end:{x:1297*k,y:Y(y+ol)},thickness:Math.max(.8,3*k),color:rgb(.8,.8,.8)});
+  y+=st;
  }
  /* total gaji */
- const ty=y-191+114+98,tl='Total Gaji : ';
+ const ty=y-st+ol+98,tl='Total Gaji : ';
  pg.drawText(tl,{x:82*k,y:Y(ty),size:fs,font:reg});
  pg.drawText(fmtRp(total),{x:82*k+reg.widthOfTextAtSize(tl,fs),y:Y(ty),size:fs,font:bold});
  pg.drawText('Catatan :',{x:80*k,y:Y(1025),size:fs,font:reg});
@@ -1705,7 +1712,7 @@ async function catatGaji(pend,now){
  const tgl=`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`,ent=[];
  pend.forEach(([o])=>{
   const t=infoTot(o.gs),ids=o.items.map(it=>String(it.oid||'')+'|'+String(it.resi||'')).sort().join(',');
-  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`,tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
+  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`,tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,don:t.don.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,td:CFG.tarifDon,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
  });
  try{
   /* Catatan resi lama yang angka sabunnya beda dibetulkan jadi jumlah paket. Tanggal, tarif, dan urutannya tetap.
