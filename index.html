@@ -264,6 +264,22 @@
   .cmain { flex: 1; min-width: 0; }
   .thumb { width: 54px; height: 54px; object-fit: contain; background: var(--paper-2); border-radius: 8px; flex: none; }
   .card .sub.warn { color: var(--red); }
+  /* ---- Stok ---- */
+  .stokbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; font-size: 13.5px; }
+  .stokbar .input { width: 96px; padding: 7px 10px; font-size: 14px; }
+  .stokbar select.input { width: auto; }
+  .stokbar .ringkas { flex-basis: 100%; color: var(--muted); font-size: 12.5px; }
+  .stokrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .stokrow .st { flex: 1 1 160px; font-size: 13.5px; font-weight: 700; }
+  .stokrow .st small { font-weight: 400; color: var(--muted); }
+  .stokrow .st.minus, .pk-stok.minus { color: var(--red); }
+  .stokrow .st.sedikit, .pk-stok.sedikit { color: #a15c00; }
+  .stokrow .input { width: 78px; padding: 6px 10px; font-size: 14px; }
+  .stokrow button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 9px; border: 0; cursor: pointer; background: var(--paper-2); color: var(--ink); }
+  .stokrow button.add { background: var(--ink); color: #fff; }
+  .stokrow button:disabled { opacity: .5; }
+  .pk-stok { font-size: 12.5px; margin-top: 4px; font-weight: 600; color: var(--teal); }
+  .pk-stok small { font-weight: 400; color: var(--muted); }
   .thumb-box { position: relative; width: 72px; height: 72px; flex: none; padding: 0; border-radius: 10px; background: var(--paper-2); border: 1.5px dashed #b9b196; display: grid; place-items: center; cursor: pointer; overflow: hidden; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--muted); line-height: 1.2; text-align: center; }
   .thumb-box.has { border-style: solid; border-color: var(--line); }
   .thumb-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -575,6 +591,17 @@
       <div class="status" id="dbStatus"></div>
       <div class="field"><input class="input" id="dbSearch" type="search" placeholder="Cari barang…" autocomplete="off"></div>
       <div class="actions" style="margin:0 0 16px"><button class="btn" id="dbAdd" type="button">+ Tambah barang</button></div>
+      <div class="stokbar">
+        <label for="stBatas">Stok tinggal sedikit kalau ≤</label>
+        <input class="input" id="stBatas" inputmode="numeric" autocomplete="off"> <span>pcs</span>
+        <button class="mini" id="stBatasSimpan" type="button">Simpan</button>
+        <select class="input" id="dbStokFil" aria-label="Filter stok">
+          <option value="semua">Semua barang</option>
+          <option value="minus">Stok kurang (minus)</option>
+          <option value="sedikit">Stok tinggal sedikit</option>
+        </select>
+        <div class="ringkas" id="stRingkas"></div>
+      </div>
       <div id="dbList"></div>
     </section>
 
@@ -878,7 +905,49 @@ let syncTs = 0;
 const bijiOf = (it) => (it.isi > 0 ? it.dus / it.isi : 0);
 const sortedItems = () => [...ITEMS].sort((a, b) => a.nama.localeCompare(b.nama, "id"));
 const findByName = (n) => { n = (n || "").trim().toLowerCase(); return ITEMS.find(i => i.nama.toLowerCase() === n); };
-const norm = (x) => ({ id: x.row, uid: String(x.uid || ""), nama: String(x.nama), dus: Number(x.dus) || 0, isi: Number(x.isi) || 0, tinggi: Number(x.tinggi) || 0 });
+const norm = (x) => ({ id: x.row, uid: String(x.uid || ""), nama: String(x.nama), dus: Number(x.dus) || 0, isi: Number(x.isi) || 0, tinggi: Number(x.tinggi) || 0, stok: x.stok == null ? null : Math.round(Number(x.stok) || 0) });
+
+/* =============== STOK BARANG ===============
+   Stok disimpan dalam pcs di kolom G sheet Barang. Batas "tinggal sedikit" berlaku untuk semua perangkat (disimpan di Apps Script). */
+let STOK_BATAS = (() => { const v = Number(bacaLS("pj-stokbatas", 100)); return isFinite(v) && v >= 0 ? v : 100; })();
+function setBatasStok(v) { v = Number(v); if (isFinite(v) && v >= 0) { STOK_BATAS = v; simpanLS("pj-stokbatas", v); } }
+const stokSt = (stok) => stok == null ? "" : stok < 0 ? "minus" : stok <= STOK_BATAS ? "sedikit" : "";
+function fmtDusPcs(pcs, isi) {
+  const neg = pcs < 0, a = Math.abs(pcs);
+  if (!(isi > 1)) return (neg ? "-" : "") + fmtNum(a) + " pcs";
+  const d = Math.floor(a / isi), r = a - d * isi, t = [];
+  if (d) t.push(fmtNum(d) + " dus"); if (r || !d) t.push(fmtNum(r) + " pcs");
+  return (neg ? "-" : "") + t.join(" ");
+}
+const teksStok = (it) => it.stok == null ? "belum aktif (perbarui Kode.gs)" : fmtNum(it.stok) + " pcs" + (it.isi > 1 && Math.abs(it.stok) >= it.isi ? " (" + fmtDusPcs(it.stok, it.isi) + ")" : "");
+const idPermintaan = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function pesanStokErr(e) {
+  return /tidak dikenal/i.test(e.message) ? "Fitur stok belum aktif di Apps Script. Ganti isi Kode.gs dengan versi terbaru, lalu deploy ulang." : e.message;
+}
+// perubahan: [{uid, nama, delta}] atau [{uid, nama, set}]
+async function ubahStok(perubahan, ket) {
+  const j = await panggilAman("stokUbah", { perubahan, ket, id: idPermintaan() });
+  ITEMS = (j.items || []).map(norm); simpanItems();
+  if (j.stokBatas != null) setBatasStok(j.stokBatas);
+  lastSync = Date.now(); simpanLS("pj-lastsync", lastSync); syncState = "ok";
+  renderStatus(); renderDb(); renderPaketDb();
+  return j;
+}
+/* Stok paket = berapa paket yang masih bisa dibuat, ditentukan barang yang stoknya paling sedikit */
+function stokPaket(p) {
+  const its = (p.data && p.data.items) || [];
+  if (!its.length) return null;
+  const m = new Map(); its.forEach(x => { const k = String(x.n).trim(); if (k) m.set(k, (m.get(k) || 0) + 1); });
+  let min = Infinity, batas = null, hilang = [];
+  m.forEach((k, n) => {
+    const it = findByName(n);
+    if (!it || it.stok == null) { hilang.push(n); return; }
+    const bisa = Math.floor(it.stok / k);
+    if (bisa < min) { min = bisa; batas = { nama: it.nama, stok: it.stok, per: k }; }
+  });
+  if (!batas) return { n: 0, batas: null, hilang };
+  return { n: Math.max(0, min), batas, hilang };
+}
 
 /* ---- Nama barang diganti (di spreadsheet atau di aplikasi): ikut berubah di paket, gambar, dan isi paket yang sedang dibuka ---- */
 function cariGantiNama(lama, baru) {
@@ -949,6 +1018,7 @@ async function sinkron(diam) {
   syncState = "loading"; renderStatus();
   try {
     const j = await panggilAman("list");
+    if (j.stokBatas != null) setBatasStok(j.stokBatas);
     const dulu = ITEMS;
     ITEMS = (j.items || []).map(norm); simpanItems();
     lastSync = Date.now(); simpanLS("pj-lastsync", lastSync);
@@ -1607,7 +1677,9 @@ function renderDb() {
   if (obsThumb) obsThumb.disconnect();
   const q = $("dbSearch").value.trim().toLowerCase();
   const list = $("dbList"); list.innerHTML = "";
-  const kt = tokKata(q), items = sortedItems().filter(it => cocokKata(kt, it.nama));
+  renderStokBar();
+  const fil = $("dbStokFil").value;
+  const kt = tokKata(q), items = sortedItems().filter(it => cocokKata(kt, it.nama) && (fil === "semua" || stokSt(it.stok) === fil));
   if (!items.length) {
     list.append(mk("div", "empty", ITEMS.length ? "Tidak ada barang yang cocok." : "Belum ada barang. Ketuk “+ Tambah barang” untuk mulai."));
     return;
@@ -1659,12 +1731,67 @@ function renderDb() {
     });
     const dp = mk("button", "", "Duplikat"); dp.type = "button";
     dp.addEventListener("click", () => bukaForm({ salin: it }));
+    main.append(barisStok(it));
     ops.append(ug, hg, dp, ub, hp); main.append(ops);
     wrap.append(box, main); c.append(wrap, fi); list.append(c);
     c._segar = segar;
     if (obsThumb) obsThumb.observe(c); else segar();
   });
 }
+
+function renderStokBar() {
+  const inp = $("stBatas"); if (document.activeElement !== inp) inp.value = String(STOK_BATAS);
+  if (!ITEMS.some(i => i.stok != null)) { $("stRingkas").textContent = ITEMS.length ? "Stok belum aktif: ganti Kode.gs di Apps Script dengan versi terbaru lalu deploy ulang." : ""; return; }
+  const minus = ITEMS.filter(i => i.stok != null && i.stok < 0).length, sedikit = ITEMS.filter(i => stokSt(i.stok) === "sedikit").length;
+  $("stRingkas").textContent = ITEMS.length ? (minus + " barang stok kurang (minus) · " + sedikit + " barang tinggal sedikit (≤ " + fmtNum(STOK_BATAS) + " pcs)") : "";
+}
+/* Baris stok di kartu barang: isi jumlah dus yang datang lalu Tambah; Koreksi untuk mengganti angka stok langsung */
+function barisStok(it) {
+  const row = mk("div", "stokrow"), st = mk("div", "st " + stokSt(it.stok));
+  st.append(document.createTextNode("Stok " + teksStok(it) + " "));
+  if (it.stok < 0) st.append(mk("small", "", "· kurang"));
+  else if (stokSt(it.stok) === "sedikit") st.append(mk("small", "", "· tinggal sedikit"));
+  const inp = mk("input", "input"); inp.inputMode = "numeric"; inp.placeholder = it.isi > 1 ? "Dus" : "Pcs"; inp.autocomplete = "off";
+  inp.setAttribute("aria-label", (it.isi > 1 ? "Jumlah dus datang " : "Jumlah pcs datang ") + it.nama);
+  const add = mk("button", "add", it.isi > 1 ? "+ Tambah dus" : "+ Tambah pcs"), kor = mk("button", "", "Koreksi");
+  add.type = kor.type = "button";
+  inp.addEventListener("input", () => { inp.value = inp.value.replace(/[^0-9]/g, ""); });
+  const tambah = async () => {
+    const n = parseInt(inp.value, 10);
+    if (!(n > 0)) { inp.focus(); toast(it.isi > 1 ? "Isi jumlah dus yang datang" : "Isi jumlah pcs yang datang"); return; }
+    const isi = it.isi > 1 ? it.isi : 1, pcs = n * isi;
+    add.disabled = kor.disabled = true; add.textContent = "Menyimpan…";
+    try {
+      await ubahStok([{ uid: it.uid, nama: it.nama, delta: pcs }], "Barang datang " + n + (isi > 1 ? " dus (isi " + isi + ")" : " pcs"));
+      const baru = findByName(it.nama);
+      toast(it.nama + ": +" + (isi > 1 ? n + " dus = " : "") + fmtNum(pcs) + " pcs. Stok sekarang " + fmtNum(baru && baru.stok != null ? baru.stok : (it.stok || 0) + pcs) + " pcs", 4500);
+    } catch (e) { toast(pesanStokErr(e), 6000); add.disabled = kor.disabled = false; add.textContent = it.isi > 1 ? "+ Tambah dus" : "+ Tambah pcs"; }
+  };
+  add.addEventListener("click", tambah);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tambah(); } });
+  kor.addEventListener("click", async () => {
+    const v = prompt("Stok " + it.nama + " sekarang " + fmtNum(it.stok || 0) + " pcs.\nGanti jadi berapa pcs? (hasil hitung fisik)", String(it.stok || 0));
+    if (v == null) return;
+    const n = parseInt(String(v).replace(/[^0-9-]/g, ""), 10);
+    if (!isFinite(n)) { toast("Angka tidak valid"); return; }
+    if (n === it.stok) return;
+    add.disabled = kor.disabled = true;
+    try { await ubahStok([{ uid: it.uid, nama: it.nama, set: n }], "Koreksi stok manual"); toast(it.nama + ": stok jadi " + fmtNum(n) + " pcs"); }
+    catch (e) { toast(pesanStokErr(e), 6000); add.disabled = kor.disabled = false; }
+  });
+  row.append(st, inp, add, kor);
+  return row;
+}
+$("dbStokFil").addEventListener("change", renderDb);
+$("stBatas").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9]/g, ""); });
+$("stBatasSimpan").addEventListener("click", async () => {
+  const v = parseInt($("stBatas").value, 10), b = $("stBatasSimpan");
+  if (!(v >= 0)) { toast("Isi batas stok dalam pcs"); return; }
+  b.disabled = true;
+  try { const j = await panggilAman("stokBatas", { batas: v }); setBatasStok(j.stokBatas); toast("Batas stok tinggal sedikit: " + fmtNum(STOK_BATAS) + " pcs"); renderDb(); renderPaketDb(); }
+  catch (e) { toast(pesanStokErr(e), 6000); }
+  b.disabled = false;
+});
 
 function tampil() {
   const h = location.hash, db = h === "#database", pk = h === "#paket";
@@ -1768,14 +1895,15 @@ function segarSelBar() {
 }
 function renderPkFilter() {
   const box = $("pkFilter"); box.innerHTML = "";
-  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || (pl === "belum" ? paketKurang(p).length > 0 : p.plat === pl)).length;
-  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"], ["belum", "Belum lengkap"]].forEach(([k, l]) => {
+  const hit = (pl) => PAKETDB.filter(p => pl === "semua" || (pl === "belum" ? paketKurang(p).length > 0 : pl === "habis" ? paketHabis(p) : p.plat === pl)).length;
+  [["semua", "Semua"], ["shopee", "Shopee"], ["tiktok", "TikTok"], ["belum", "Belum lengkap"], ["habis", "Stok habis"]].forEach(([k, l]) => {
     const b = mk("button", "bchip" + (pkPlat === k ? " on" : ""), l + " (" + hit(k) + ")"); b.type = "button";
     b.addEventListener("click", () => { pkPlat = k; renderPaketDb(); });
     box.append(b);
   });
 }
 
+const paketHabis = (p) => { const s = stokPaket(p); return !!(s && s.batas && s.n <= 0); };
 // Paket yang dibuat dari Print Resi hanya berisi barang; harga jual diisi belakangan di sini.
 function paketKurang(p) {
   const d = p.data || {}, k = [];
@@ -1814,6 +1942,7 @@ function renderPaketDb() {
   // Pencarian: nama paket ATAU nama barang di dalam paket (mis. "Hockguan" menemukan semua paket yang berisi Hockguan)
   const arr = [...PAKETDB].filter(p => {
     if (pkPlat === "belum") { if (!paketKurang(p).length) return false; }
+    else if (pkPlat === "habis") { if (!paketHabis(p)) return false; }
     else if (pkPlat !== "semua" && p.plat !== pkPlat) return false;
     const its = (p.data && p.data.items) || [];
     const gudang = (pkNama(p) + " " + its.map(x => x.n).join(" ")).toLowerCase();
@@ -1866,7 +1995,17 @@ function renderPaketDb() {
     const kurang = paketKurang(p);
     const isiBtn = mk("button", "pk-infobtn pk-isibtn"), rowEl = mk("div", "pk-btnrow"); isiBtn.type = "button";
     if (tr) rowEl.append(tarifEl, isiBtn); else rowEl.append(isiBtn);
-    const bagian = [top, subEl]; if (kurang.length) bagian.push(mk("div", "badge-draft", "Belum lengkap · " + kurang.join(", "))); bagian.push(uEl); if (!tr) bagian.push(tarifEl); bagian.push(rowEl);
+    const bagian = [top, subEl]; if (kurang.length) bagian.push(mk("div", "badge-draft", "Belum lengkap · " + kurang.join(", "))); bagian.push(uEl);
+    const sp = stokPaket(p);
+    if (sp) {
+      const se = mk("div", "pk-stok" + (sp.n <= 0 ? " minus" : ""));
+      if (!sp.batas) se.textContent = "Stok paket belum bisa dihitung (barang tidak ada di database)";
+      else {
+        se.append(document.createTextNode(sp.n <= 0 ? "Stok habis, paket tidak bisa dikirim " : "Stok paket: " + fmtNum(sp.n) + " paket "));
+        se.append(mk("small", "", "· ditentukan " + sp.batas.nama + " (stok " + fmtNum(sp.batas.stok) + " pcs" + (sp.batas.per > 1 ? ", " + sp.batas.per + " per paket" : "") + ")" + (sp.hilang.length ? " · " + sp.hilang.length + " barang tidak ada di database" : "")));
+      }
+      bagian.push(se);
+    } if (!tr) bagian.push(tarifEl); bagian.push(rowEl);
     main.append(...bagian);
     // ikon kecil + nama untuk tiap barang di paket (yang cocok dengan pencarian ditandai kuning)
     const wrap = mk("div", "pk-items"), grp = new Map(), icons = [];

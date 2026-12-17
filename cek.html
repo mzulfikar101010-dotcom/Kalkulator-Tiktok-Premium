@@ -121,6 +121,7 @@ details.isi[open] summary::before{content:"\25BE  "}
  <div class="stat" id="gstat"></div>
  <div id="gwarn"></div>
  <div id="gtbl"></div>
+ <div id="gstokw"></div>
  <div class="acts" style="margin-top:16px"><button class="p" id="gdl" type="button">Unduh rekap (PDF)</button></div>
  <p class="msg" id="gdm" hidden></p>
 </section>
@@ -144,6 +145,7 @@ details.isi[open] summary::before{content:"\25BE  "}
   <div class="stat" id="stat"></div>
   <div id="warn"></div>
   <div id="tbl"></div>
+  <div id="stokw"></div>
   <div class="acts" style="margin-top:16px"><button class="p" id="dl" type="button">Unduh daftar (PDF)</button></div>
   <p class="msg" id="dm" hidden></p>
  </section>
@@ -186,7 +188,10 @@ const CONN={url:SCRIPT_URL,kunci:LSG('pj-kunci','')};
 const DB={items:LSG('pj-items',[]),pakets:LSG('pj-paketdb',[]),state:'',err:'',ts:LSG('rr_dbts',0)};
 if(!Array.isArray(DB.items))DB.items=[];if(!Array.isArray(DB.pakets))DB.pakets=[];
 const ALIAS=LSG('rr_alias',{});   /* nama di resi -> id paket (disamakan lewat halaman Print Resi) */
-const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0});
+const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0,stok:x.stok==null?null:Math.round(Number(x.stok)||0)});
+/* Batas "stok tinggal sedikit" (pcs), diatur di Kalkulator > Database barang */
+let STOK_BATAS=(()=>{const v=Number(LSG('pj-stokbatas',100));return isFinite(v)&&v>=0?v:100;})();
+const setBatas=v=>{v=Number(v);if(isFinite(v)&&v>=0){STOK_BATAS=v;LSS('pj-stokbatas',v);}};
 async function rpc(aksi,data){
  if(!CONN.url)throw new Error('Alamat Apps Script belum diisi.');
  let res,j;
@@ -206,7 +211,7 @@ async function refreshDb(silent){
  if(!CONN.kunci)return false;
  DB.state='loading';updDb();
  try{
-  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);
+  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);if(a.stokBatas!=null)setBatas(a.stokBatas);
   const b=await rpcAman('paketList');DB.pakets=Array.isArray(b.pakets)?b.pakets:[];
   DB.pakets.forEach(p=>{if(p.data&&p.nama)p.data.nama=p.nama;});
   LSS('pj-items',DB.items);LSS('pj-paketdb',DB.pakets);
@@ -259,6 +264,58 @@ function fmtDus(pcs,isi){
  if(d)a.push(d+' Dus');
  if(r||!d)a.push(r+' Pcs');
  return a.join(' ');
+}
+
+/* ================= Stok ================= */
+const stokAktif=()=>DB.items.some(i=>i.stok!=null);
+const fmtStok=(pcs,isi)=>(pcs<0?'-':'')+fmtDus(Math.abs(pcs),isi);
+/* names: nama barang di daftar; need(nama) = pcs yang belum dikurangi dari stok (0 kalau sudah); find = cari barang di database */
+function stokRows(names,need,find){
+ if(!stokAktif())return[];
+ const out=[];
+ names.forEach(nm=>{
+  const it=find(nm);if(!it||it.stok==null)return;
+  const sisa=it.stok-(need(nm)||0),st=sisa<0?'kurang':sisa<=STOK_BATAS?'sedikit':'';
+  if(!st)return;
+  out.push({nama:it.nama,sisa,st,stok:fmtStok(sisa,it.isi),ket:st==='kurang'?'KURANG '+fmtDus(-sisa,it.isi):'Tinggal sedikit',now:it.stok,isi:it.isi});
+ });
+ return out.sort((a,b)=>(a.st===b.st?0:a.st==='kurang'?-1:1)||a.sisa-b.sisa);
+}
+function stokHtml(rs,info){
+ if(!stokAktif())return'';
+ if(!rs.length)return`<div class="alert ok" style="margin-top:12px"><div><b>Stok aman</b>${esc(info)}</div></div>`;
+ const k=rs.filter(r=>r.st==='kurang'),d=rs.filter(r=>r.st==='sedikit');
+ return(k.length?`<div class="alert err" style="margin-top:12px"><div><b>${k.length} barang stok kurang</b>${k.map(r=>`${esc(r.nama)}: ${esc(r.stok)}`).join('<br>')}</div></div>`:'')+
+  (d.length?`<div class="alert" style="margin-top:8px"><div><b>${d.length} barang stok tinggal sedikit (≤ ${STOK_BATAS} pcs)</b>${d.map(r=>`${esc(r.nama)}: ${esc(r.stok)}`).join('<br>')}</div></div>`:'')+
+  `<p class="msg" style="margin-top:6px">${esc(info)}</p>`;
+}
+/* Tabel stok kurang / tinggal sedikit. o: {heading, sub, rows:[{nama,stok,ket,st:'kurang'|'sedikit'}]} */
+function addStokPages(out,F,W,H,o){
+ const{bold,reg}=F,{rgb}=PDFLib,sc=W/595,m=Math.max(14,W*.055),aw=W-2*m;
+ const ds=Math.max(9,20*sc),fs=Math.max(8,12.5*sc),rh=fs*1.85,lw=Math.max(.6,1.1*sc);
+ const w=[aw*.07,aw*.5,aw*.22,aw*.21],xs=[m];w.forEach((v,i)=>xs.push(xs[i]+v));
+ const head=['No','Nama Barang','Sisa Stok','Keterangan'];
+ let pg=null,y=0;
+ const fit=(t,f,max,size)=>{let s=size;while(s>5&&f.widthOfTextAtSize(t,s)>max)s-=.4;return s;};
+ const header=cont=>{
+  pg=out.addPage([W,H]);y=H-m-ds*.85;
+  pg.drawText(clean(o.heading)+(cont?' (lanjutan)':''),{x:m,y,size:fit(clean(o.heading)+' (lanjutan)',bold,aw,ds),font:bold});
+  if(o.sub&&!cont){y-=fs*1.6;pg.drawText(clean(o.sub),{x:m,y,size:fit(clean(o.sub),reg,aw,fs*.9),font:reg,color:rgb(.3,.3,.3)});}
+  y-=ds*.7;
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,color:rgb(.2,.2,.2),borderColor:rgb(.1,.1,.1),borderWidth:lw});
+  head.forEach((t,i)=>pg.drawText(t,{x:xs[i]+fs*.4,y:y-rh+(rh-fs*.72)/2,size:fs,font:reg,color:rgb(1,1,1)}));
+  y-=rh;
+ };
+ header(false);
+ o.rows.forEach((r,i)=>{
+  if(y-rh<m)header(true);
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,borderColor:rgb(0,0,0),borderWidth:lw,color:r.st==='kurang'?rgb(1,.9,.9):rgb(1,.96,.86)});
+  xs.slice(1,4).forEach(x=>pg.drawLine({start:{x,y},end:{x,y:y-rh},thickness:lw,color:rgb(0,0,0)}));
+  const col=r.st==='kurang'?rgb(.7,0,0):rgb(.45,.28,0);
+  const cells=[(i+1)+'.',clean(r.nama),clean(r.stok),clean(r.ket)];
+  cells.forEach((t,k)=>{const f=k>=2?bold:reg,s=fit(t,f,w[k]-fs*.8,fs);pg.drawText(t,{x:xs[k]+fs*.4,y:y-rh+(rh-s*.72)/2,size:s,font:f,color:k>=2?col:rgb(0,0,0)});});
+  y-=rh;
+ });
 }
 
 /* Etalase bervarian (Paket 1, Paket 2, ...): pengaturannya dibaca dari Print Resi */
@@ -426,6 +483,7 @@ function render(){
  if(A.warns.length)w+=`<div class="alert"><div><b>Perlu dicek</b>${A.warns.slice(0,8).map(esc).join('<br>')}${A.warns.length>8?`<br>dan ${A.warns.length-8} lainnya`:''}</div></div>`;
  $('#warn').innerHTML=w;
  $('#tbl').innerHTML=rows.length?`<table class="pt"><thead><tr><th>No</th><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.no}.</td><td>${esc(r.nama)}${r.isi>1?`<small>${r.pcs} pcs, isi ${r.isi} per dus</small>`:''}</td><td>${esc(r.txt)}</td></tr>`).join('')}</tbody></table>`:'<p class="msg">Belum ada barang yang bisa dihitung.</p>';
+ $('#stokw').innerHTML=rows.length?stokHtml(stokRows([...N.rows.keys()],nm=>N.rows.get(nm),itemInfo),'Sisa = stok di database dikurangi kebutuhan daftar ini. Kalau resi ini sudah di-Convert di Print Resi, stoknya sudah terpotong, jadi lihat stok di Kalkulator.'):'';
  $('#dl').disabled=!rows.length;
  /* daftar paket */
  const gs=A.gs.slice().sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name));
@@ -548,6 +606,8 @@ async function savePdf(){
    heading:'Daftar Pengambilan Barang :',rows,
    note:N.miss.length?`${N.miss.length} jenis paket belum ada di database, tidak termasuk daftar ini.`:''
   });
+  const sr=stokRows([...N.rows.keys()],nm=>N.rows.get(nm),itemInfo);
+  if(sr.length)addStokPages(out,F,595,842,{heading:'Stok Kurang dan Tinggal Sedikit :',sub:`Sisa = stok di database dikurangi kebutuhan daftar ini. Batas tinggal sedikit: ${STOK_BATAS} pcs. Dicek ${stamp}.`,rows:sr});
   const pr=A.gs.slice().sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name)).map((g,i)=>({no:i+1,nama:g.name,txt:g.qty+' Paket'}));
   addTablePages(out,F,595,842,{heading:'Ringkasan Paket yang Dipesan :',cols:['Nama Paket','Jumlah'],rows:pr});
   const name=`Cek-Orderan_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${A.orders}resi_${A.pak}paket.pdf`;
@@ -650,8 +710,10 @@ function gRender(){
  if(bad.length)w+=`<div class="alert"><div><b>${bad.length} baris jumlahnya tidak terbaca, tidak ikut dihitung</b>${bad.slice(0,8).map(esc).join('<br>')}</div></div>`;
  $('#gwarn').innerHTML=w;
  $('#gtbl').innerHTML=H.rows.length?`<table class="pt"><thead><tr><th>No</th><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>${H.rows.map(r=>`<tr><td>${r.no}.</td><td>${esc(r.nama)}${r.naik>0?`<span class="chg">+${r.naik} Dus dari Pcs</span>`:''}${r.isi>1?`<small>${r.tot} pcs, isi ${r.isi} per dus</small>`:''}</td><td>${esc(r.txt)}</td></tr>`).join('')}</tbody></table>`:'<p class="msg">Tidak ada barang yang terbaca.</p>';
+ $('#gstokw').innerHTML=H.rows.length?stokHtml(gStok(H),'Stok sekarang di database. Daftar pengambilan ini sudah dicetak, jadi stoknya sudah dikurangi saat Convert di Print Resi.'):'';
  $('#gdl').disabled=!H.rows.length;
 }
+const gStok=H=>stokRows(H.rows.map(r=>r.nama),()=>0,itemLoose);
 async function gAdd(list){
  if(G.busy)return;
  const fs=[...list].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
@@ -695,6 +757,8 @@ async function gSavePdf(){
    heading:'Daftar Pengambilan Barang Keseluruhan :',rows:H.rows,
    note:H.noIsi.length?`${H.noIsi.length} barang tidak ada di database barang, Dus dan Pcs dijumlahkan terpisah.`:''
   });
+  const sr=gStok(H);
+  if(sr.length)addStokPages(out,F,595,842,{heading:'Stok Kurang dan Tinggal Sedikit :',sub:`Stok sekarang di database (sudah dikurangi saat Convert). Batas tinggal sedikit: ${STOK_BATAS} pcs. Dicek ${stamp}.`,rows:sr});
   const name=`Daftar-Pengambilan-Barang-Gabungan_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}`+(H.resi!=null?`_${H.resi}resi_${H.paket}paket`:`_${G.files.length}file`)+'.pdf';
   downloadBlob(name,new Blob([await out.save()],{type:'application/pdf'}));
   const m=$('#gdm');m.textContent=`${name} didownload (masuk ke folder Download).`;m.className='msg';m.hidden=false;

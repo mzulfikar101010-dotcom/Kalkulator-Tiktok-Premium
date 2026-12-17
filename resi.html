@@ -218,9 +218,10 @@ button.p.done::after{color:#b7f0c8}
 <p class="msg" id="cs"></p>
 <div id="cfg"></div>
 <input type="file" id="cfi" accept="image/*" hidden>
-<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button></div>
+<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button><button id="cstok" type="button" hidden>Kurangi stok (coba lagi)</button></div>
 <div class="bar" id="cbar" hidden><i></i></div>
 <p class="msg" id="cst" aria-live="polite"></p>
+<div id="stokbox" style="margin-top:12px" hidden></div>
 </section>
 
 </div>
@@ -286,7 +287,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const OK=/[^\x20-\x7E\u00A0-\u00FF]/g;
 const coll=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const UNREAD='(produk tidak terbaca)';
-const S={files:[],uid:0,drop:new Set(),dedup:false,mode:'even',n:1,pos:0,taken:new Set(),parts:[],agg:[],imgs:{},pickFiles:[],pickMap:new Map(),noAuto:new Set(),foot:{bytes:null,w:1000,h:200,url:null},busy:false,cbusy:false,tgt:null};
+const S={sesi:Math.random().toString(36).slice(2,9),stokDone:new Set(),stokObj:new WeakSet(),files:[],uid:0,drop:new Set(),dedup:false,mode:'even',n:1,pos:0,taken:new Set(),parts:[],agg:[],imgs:{},pickFiles:[],pickMap:new Map(),noAuto:new Set(),foot:{bytes:null,w:1000,h:200,url:null},busy:false,cbusy:false,tgt:null};
 const msg=(sel,t,w)=>{const e=$(sel);e.hidden=!t;e.textContent=t||'';e.classList.toggle('w',!!w);};
 
 /* ================= Baca teks resi ================= */
@@ -817,7 +818,10 @@ if(!Array.isArray(DB.items))DB.items=[];if(!Array.isArray(DB.pakets))DB.pakets=[
 let ALIAS=LSG('rr_alias',{});   /* nama di resi -> id paket (kalau namanya tidak persis sama dengan di database) */
 const CFG=Object.assign({minPaket:7,tarifReg:650,tarifBub:750,tarifSab:250},LSG('rr_cfg',{}));
 const saveCfg=()=>LSS('rr_cfg',CFG);
-const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0});
+const normItem=x=>({id:x.row,uid:String(x.uid||''),nama:String(x.nama),dus:Number(x.dus)||0,isi:Number(x.isi)||0,tinggi:Number(x.tinggi)||0,stok:x.stok==null?null:Math.round(Number(x.stok)||0)});
+/* Batas "stok tinggal sedikit" (pcs). Diatur di Kalkulator > Database barang, berlaku untuk semua perangkat. */
+let STOK_BATAS=(()=>{const v=Number(LSG('pj-stokbatas',100));return isFinite(v)&&v>=0?v:100;})();
+const setBatas=v=>{v=Number(v);if(isFinite(v)&&v>=0){STOK_BATAS=v;LSS('pj-stokbatas',v);}};
 async function rpc(aksi,data){
  if(!CONN.url)throw new Error('Alamat Apps Script belum diisi.');
  let res,j;
@@ -832,12 +836,12 @@ async function rpcAman(aksi,data){
  catch(e){if(e.kode==='KUNCI')showLock('Kunci tidak berlaku lagi. Masukkan kunci yang baru.');throw e;}
 }
 let PIDX=null;
-function afterDb(){PIDX=null;updDb();if(S.files.length)render();}
+function afterDb(){PIDX=null;updDb();if(S.files.length)render();renderStokBox();}
 async function refreshDb(silent){
  if(!CONN.kunci)return false;
  DB.state='loading';updDb();
  try{
-  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);
+  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);if(a.stokBatas!=null)setBatas(a.stokBatas);
   const b=await rpcAman('paketList');DB.pakets=Array.isArray(b.pakets)?b.pakets:[];
   DB.pakets.forEach(p=>{if(p.data&&p.nama)p.data.nama=p.nama;});
   LSS('pj-items',DB.items);LSS('pj-paketdb',DB.pakets);
@@ -916,6 +920,89 @@ function tableRows(rows){
  rows.forEach((pcs,nm)=>{const it=itemInfo(nm);out.push({no:++n,nama:nm,txt:fmtDus(pcs,it?it.isi:0),pcs});});
  return out;
 }
+/* ================= Stok =================
+   Convert mengurangi stok barang di database (kolom Stok sheet Barang). Dalam satu sesi, resi yang sudah mengurangi stok
+   dilewati kalau ter-convert lagi. Setelah tombol mulai ulang, sesi baru dimulai: resi yang sama akan mengurangi stok lagi. */
+const stokKey=it=>String(it.oid||it.resi||'');
+const sudahPotong=it=>{const k=stokKey(it);return(k&&S.stokDone.has(k))||S.stokObj.has(it);};
+const tandaiPotong=it=>{const k=stokKey(it);if(k)S.stokDone.add(k);S.stokObj.add(it);};
+const stokAktif=()=>DB.items.some(i=>i.stok!=null);
+const fmtStok=(pcs,isi)=>(pcs<0?'-':'')+fmtDus(Math.abs(pcs),isi);
+/* Barang di daftar yang stoknya kurang (minus) atau tinggal sedikit. sisa = stok di database - kebutuhan yang belum dipotong */
+function stokRows(names,pending){
+ if(!stokAktif())return[];
+ const out=[];
+ names.forEach(nm=>{
+  const it=itemInfo(nm);if(!it||it.stok==null)return;
+  const sisa=it.stok-((pending&&pending.get(nm))||0),st=sisa<0?'kurang':sisa<=STOK_BATAS?'sedikit':'';
+  if(!st)return;
+  out.push({nama:it.nama,sisa,isi:it.isi,st,stok:fmtStok(sisa,it.isi),ket:st==='kurang'?'KURANG '+fmtDus(-sisa,it.isi):'Tinggal sedikit'});
+ });
+ return out.sort((a,b)=>(a.st===b.st?0:a.st==='kurang'?-1:1)||a.sisa-b.sisa);
+}
+function stokStatusAll(){
+ const all=S.parts.flatMap(o=>o.gs),nd=needsOf(all);
+ const pend=needsOf([{items:all.flatMap(g=>g.items).filter(it=>!sudahPotong(it))}]).rows;
+ return stokRows([...nd.rows.keys()],pend);
+}
+async function potongStok(parts){
+ if(!DB.items.length)return'database barang kosong, stok tidak dikurangi.';
+ if(!stokAktif())return'fitur stok belum aktif di Apps Script (Kode.gs belum diperbarui), stok tidak dikurangi.';
+ const list=parts.flatMap(o=>o.gs.flatMap(g=>g.items)).filter(it=>!sudahPotong(it));
+ if(!list.length)return'resi ini sudah mengurangi stok di sesi ini, tidak dikurangi lagi.';
+ const nd=needsOf([{items:list}]),per=[];
+ nd.rows.forEach((pcs,nm)=>{const it=itemInfo(nm);if(it&&pcs>0)per.push({uid:it.uid,nama:it.nama,delta:-pcs});});
+ if(!per.length){list.forEach(tandaiPotong);return'tidak ada barang database yang perlu dikurangi.';}
+ const keys=list.map(stokKey).sort().join(',');
+ try{
+  const j=await rpcAman('stokUbah',{perubahan:per,ket:`Convert Print Resi: ${list.length} resi`,id:`rs_${S.sesi}_${hashStr(keys)}_${list.length}`});
+  list.forEach(tandaiPotong);
+  DB.items=(j.items||[]).map(normItem);LSS('pj-items',DB.items);if(j.stokBatas!=null)setBatas(j.stokBatas);
+  $('#cstok').hidden=true;
+  return`${per.length} jenis barang dikurangi untuk ${list.length} resi`+(j.dobel?' (sudah tercatat sebelumnya, tidak dikurangi dua kali)':'')+(nd.lost.length?`; ${nd.lost.length} barang tidak ada di database barang`:'')+'.';
+ }catch(e){
+  $('#cstok').hidden=false;
+  return'GAGAL mengurangi stok ('+((e&&e.message)||e).replace(/aksi tidak dikenal\.?/i,'Kode.gs belum diperbarui')+'). Tekan "Kurangi stok" untuk mencoba lagi.';
+ }
+}
+function renderStokBox(){
+ const b=$('#stokbox');if(!b)return;
+ const rs=S.parts.length?stokStatusAll():[];
+ if(!rs.length){b.hidden=true;b.innerHTML='';return;}
+ const k=rs.filter(r=>r.st==='kurang'),d=rs.filter(r=>r.st==='sedikit');
+ b.hidden=false;
+ b.innerHTML=(k.length?`<div class="alert err"><div><b>${k.length} barang stok kurang</b>${k.map(r=>`${esc(r.nama)}: ${esc(r.stok)}`).join('<br>')}</div></div>`:'')+
+  (d.length?`<div class="alert" style="margin-top:8px"><div><b>${d.length} barang stok tinggal sedikit (≤ ${STOK_BATAS} pcs)</b>${d.map(r=>`${esc(r.nama)}: ${esc(r.stok)}`).join('<br>')}</div></div>`:'');
+}
+/* Tabel stok kurang / tinggal sedikit. o: {heading, sub, rows:[{nama,stok,ket,st:'kurang'|'sedikit'}]} */
+function addStokPages(out,F,W,H,o){
+ const{bold,reg}=F,{rgb}=PDFLib,sc=W/595,m=Math.max(14,W*.055),aw=W-2*m;
+ const ds=Math.max(9,20*sc),fs=Math.max(8,12.5*sc),rh=fs*1.85,lw=Math.max(.6,1.1*sc);
+ const w=[aw*.07,aw*.5,aw*.22,aw*.21],xs=[m];w.forEach((v,i)=>xs.push(xs[i]+v));
+ const head=['No','Nama Barang','Sisa Stok','Keterangan'];
+ let pg=null,y=0;
+ const fit=(t,f,max,size)=>{let s=size;while(s>5&&f.widthOfTextAtSize(t,s)>max)s-=.4;return s;};
+ const header=cont=>{
+  pg=out.addPage([W,H]);y=H-m-ds*.85;
+  pg.drawText(clean(o.heading)+(cont?' (lanjutan)':''),{x:m,y,size:fit(clean(o.heading)+' (lanjutan)',bold,aw,ds),font:bold});
+  if(o.sub&&!cont){y-=fs*1.6;pg.drawText(clean(o.sub),{x:m,y,size:fit(clean(o.sub),reg,aw,fs*.9),font:reg,color:rgb(.3,.3,.3)});}
+  y-=ds*.7;
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,color:rgb(.2,.2,.2),borderColor:rgb(.1,.1,.1),borderWidth:lw});
+  head.forEach((t,i)=>pg.drawText(t,{x:xs[i]+fs*.4,y:y-rh+(rh-fs*.72)/2,size:fs,font:reg,color:rgb(1,1,1)}));
+  y-=rh;
+ };
+ header(false);
+ o.rows.forEach((r,i)=>{
+  if(y-rh<m)header(true);
+  pg.drawRectangle({x:m,y:y-rh,width:aw,height:rh,borderColor:rgb(0,0,0),borderWidth:lw,color:r.st==='kurang'?rgb(1,.9,.9):rgb(1,.96,.86)});
+  xs.slice(1,4).forEach(x=>pg.drawLine({start:{x,y},end:{x,y:y-rh},thickness:lw,color:rgb(0,0,0)}));
+  const col=r.st==='kurang'?rgb(.7,0,0):rgb(.45,.28,0);
+  const cells=[(i+1)+'.',clean(r.nama),clean(r.stok),clean(r.ket)];
+  cells.forEach((t,k)=>{const f=k>=2?bold:reg,s=fit(t,f,w[k]-fs*.8,fs);pg.drawText(t,{x:xs[k]+fs*.4,y:y-rh+(rh-s*.72)/2,size:s,font:f,color:k>=2?col:rgb(0,0,0)});});
+  y-=rh;
+ });
+}
+
 /* Paket di resi (yang belum dihapus) yang belum ada di database */
 function missingList(){
  const seen=new Map();
@@ -1668,6 +1755,9 @@ async function convertAll(){
  if(!ok)return;
  msg('#cst','Mencatat gaji packer...');
  const gajiInfo=await catatGaji(pend,now);
+ msg('#cst','Mengurangi stok barang...');
+ const stokInfo=await potongStok(S.parts.filter(o=>o.cfg.res));
+ renderStokBox();
  /* Jalankan keempat penyimpanan berurutan, tiap satu ke foldernya sendiri. Satu gagal tidak menghentikan yang lain. */
  const langkah=[
   ['Resi tiap packer (ZIP)',()=>saveAll(S.parts.filter(o=>o.cfg.res).map(o=>({url:o.cfg.res.url,name:o.cfg.res.name})))],
@@ -1681,11 +1771,16 @@ async function convertAll(){
   if(w)gagal++;
   hasil.push((w?'Gagal. ':'')+judul+': '+el.textContent);
  }
- msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n')+'\nGaji packer: '+gajiInfo,gagal>0);
+ msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n')+'\nGaji packer: '+gajiInfo+'\nStok: '+stokInfo,gagal>0||/^GAGAL/.test(stokInfo));
  $('#cst').style.whiteSpace='pre-line';
  toast(gagal?`${gagal} penyimpanan gagal, lihat keterangan`:'Semua file sudah tersimpan',4500);
 }
 $('#cgo').onclick=convertAll;
+$('#cstok').onclick=async()=>{
+ const b=$('#cstok');b.disabled=true;msg('#cst','Mengurangi stok barang...');
+ const t=await potongStok(S.parts.filter(o=>o.cfg.res));
+ msg('#cst','Stok: '+t,/^GAGAL/.test(t));renderStokBox();b.disabled=false;
+};
 $('#ctk').onclick=()=>{
  const rs=S.parts.filter(o=>o.cfg.res);let n=0;
  const sudah=rs.filter(o=>o.cfg.opened).length;
@@ -1758,7 +1853,7 @@ async function saveInfoZip(){
    const m=new Map();
    list.forEach(o=>o.gs.forEach(g=>{const e=m.get(g.key);if(e){e.items=e.items.concat(g.items);e.qty+=g.qty;}else m.set(g.key,Object.assign({},g,{items:g.items.slice()}));}));
    const gs=[...m.values()],resi=gs.reduce((a,g)=>a+g.items.length,0),paket=gs.reduce((a,g)=>a+g.qty,0);
-   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:{resi,paket,tot:infoTot(gs)},overall:null,min:CFG.minPaket,now});
+   const r=await buildRapi(ctx,gs,packer,S.imgs,S.foot,()=>{},{infoOnly:true,info:null,overall:null,min:CFG.minPaket,now});
    let name=r.fname;if(used.has(name))name=name.replace(/\.pdf$/i,`_${n}.pdf`);used.add(name);
    files.push({name,bytes:r.bytes});
    await sleep(0);
@@ -1802,6 +1897,8 @@ if(!sudahSimpan('overall','Daftar pengambilan keseluruhan ini sudah disimpan seb
   const F={bold:await out.embedFont(StandardFonts.HelveticaBold),reg:await out.embedFont(StandardFonts.Helvetica)};
   out.setTitle('Daftar Pengambilan Barang Keseluruhan');
   addTablePages(out,F,595,842,{heading:'Daftar Pengambilan Barang Keseluruhan :',rows,blank:'fill',note:nd.miss.length?`${nd.miss.length} paket belum ada di database, tidak termasuk daftar ini.`:''});
+  const sr=stokStatusAll();
+  if(sr.length)addStokPages(out,F,595,842,{heading:'Stok Kurang dan Tinggal Sedikit :',sub:`Barang di daftar ini yang stoknya minus atau tinggal ${STOK_BATAS} pcs ke bawah (setelah diambil). ${fmtPrint(now)}.`,rows:sr});
   const paket=S.parts.reduce((a,o)=>a+o.gs.reduce((b,g)=>b+g.qty,0),0),resi=S.parts.reduce((a,o)=>a+o.n,0);
   const name=`Daftar-Pengambilan-Barang_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}_${resi}resi_${paket}paket.pdf`;
   const r=await saveFiles([{name,bytes:await out.save(),type:'application/pdf'}],dir,now,{single:true});
@@ -1817,9 +1914,10 @@ $('#reset').onclick=()=>{
  if(touched()&&!confirm('Mulai ulang menghapus semua file dan hasil. Pastikan file yang kamu perlukan sudah di-download. Lanjutkan?'))return;
  S.parts.forEach(invalidate);
  Object.values(S.imgs).forEach(im=>{if(im.srcId!=='var')URL.revokeObjectURL(im.url);});   /* gambar etalase paket tersimpan permanen, jangan dicabut */
+ S.sesi=Math.random().toString(36).slice(2,9);S.stokDone=new Set();S.stokObj=new WeakSet();$('#cstok').hidden=true;
  S.files=[];S.drop.clear();S.dedup=false;S.mode='even';S.n=1;S.pos=0;S.taken=new Set();S.parts=[];S.imgs={};S.pickFiles=[];S.pickMap=new Map();S.noAuto=new Set();S.agg=[];S.busy=false;S.cbusy=false;
  $('#tn').value='';$('#cst').hidden=true;$('#cbar').hidden=true;$('#missbar').hidden=true;
- render();window.scrollTo({top:0});
+ render();renderStokBox();window.scrollTo({top:0});
 };
 
 
