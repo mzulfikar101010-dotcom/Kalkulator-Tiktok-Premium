@@ -79,6 +79,10 @@ details.isi[open] summary::before{content:"\25BE  "}
 .err{color:var(--err);font-size:13px;min-height:18px;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translate(-50%,20px);opacity:0;background:#323232;color:#fff;padding:12px 18px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;max-width:90%;text-align:center;z-index:70}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.modebar{display:flex;justify-content:center;margin:0 0 14px}
+.modebar .seg{max-width:100%;flex-wrap:wrap}
+.pt td .chg{display:inline-block;margin-left:6px;font-size:11px;font-weight:600;color:var(--ok);background:var(--ok-bg);border-radius:999px;padding:1px 8px;vertical-align:1px}
+@media(max-width:520px){.seg button{padding:7px 12px;font-size:13px}}
 @media(max-width:520px){.stat b{font-size:22px}.prod .big{font-size:19px}}
 </style>
 <link rel="stylesheet" href="tema.css">
@@ -100,6 +104,29 @@ details.isi[open] summary::before{content:"\25BE  "}
 </header>
 
 <main id="appmain">
+<div class="modebar"><div class="seg" id="modeSeg" role="group" aria-label="Jenis cek"><button type="button" data-m="pack" aria-pressed="true">Cek Packing List</button><button type="button" data-m="gab" aria-pressed="false">Gabung Daftar Pengambilan</button></div></div>
+
+<div id="modeGab" hidden>
+<section class="cardx">
+ <h2><span class="n">1</span>Upload PDF Daftar Pengambilan Barang</h2>
+ <p class="sub">File <b>Daftar-Pengambilan-Barang_….pdf</b> hasil Print Resi. Masukkan 2 file atau lebih: barang dengan nama yang sama dijumlahkan, dan kalau Pcs sudah cukup satu dus (sesuai isi per dus di database) otomatis jadi tambahan Dus. Semua diproses di perangkatmu.</p>
+ <div class="drop" id="gdz" tabindex="0" role="button"><b>Tarik file PDF ke sini</b> atau klik untuk memilih<small>Boleh beberapa file sekaligus atau satu per satu.</small></div>
+ <input type="file" id="gfi" accept="application/pdf" multiple hidden>
+ <ul id="gfl"></ul>
+ <p class="msg" id="gpm" hidden></p>
+</section>
+<section class="cardx" id="gres" hidden>
+ <h2><span class="n">2</span>Rekap gabungan</h2>
+ <p class="sub" id="gsub"></p>
+ <div class="stat" id="gstat"></div>
+ <div id="gwarn"></div>
+ <div id="gtbl"></div>
+ <div class="acts" style="margin-top:16px"><button class="p" id="gdl" type="button">Unduh rekap (PDF)</button></div>
+ <p class="msg" id="gdm" hidden></p>
+</section>
+</div>
+
+<div id="modePack">
 <section class="cardx">
  <h2><span class="n">1</span>Upload PDF Packing List</h2>
  <p class="sub">Dari TikTok Shop: file <b>Packing slip</b> (satu halaman per pesanan). Boleh banyak file sekaligus. Ini hanya untuk mengecek: tidak ada yang disimpan ke spreadsheet dan semua diproses di perangkatmu.</p>
@@ -125,6 +152,7 @@ details.isi[open] summary::before{content:"\25BE  "}
   <p class="sub">Jumlah paket per jenis, lengkap dengan isinya sesuai database.</p>
   <div id="pk"></div>
  </section>
+</div>
 </div>
 </main>
 
@@ -173,7 +201,7 @@ async function rpcAman(aksi,data){
  catch(e){if(e.kode==='KUNCI')showLock('Kunci tidak berlaku lagi. Masukkan kunci yang baru.');throw e;}
 }
 let PIDX=null;
-function afterDb(){PIDX=null;updDb();if(S.files.length)render();}
+function afterDb(){PIDX=null;updDb();if(S.files.length)render();if(typeof gRender==='function'&&G.files.length)gRender();}
 async function refreshDb(silent){
  if(!CONN.kunci)return false;
  DB.state='loading';updDb();
@@ -443,7 +471,10 @@ fi.onchange=()=>{addFiles(fi.files);fi.value='';};
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on');}));
 dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files)addFiles(e.dataTransfer.files);});
 $('#fl').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;S.files=S.files.filter(f=>f.id!==+b.dataset.rm);msg('');render();});
-$('#reset').onclick=()=>{if(S.files.length&&!confirm('Hapus semua file dan hasil cek?'))return;S.files=[];msg('');$('#dm').hidden=true;render();window.scrollTo({top:0});};
+$('#reset').onclick=()=>{
+ if(MODE==='gab'){if(G.files.length&&!confirm('Hapus semua file daftar pengambilan dan rekapnya?'))return;G.files=[];gmsg('');$('#gdm').hidden=true;gRender();window.scrollTo({top:0});return;}
+ if(S.files.length&&!confirm('Hapus semua file dan hasil cek?'))return;S.files=[];msg('');$('#dm').hidden=true;render();window.scrollTo({top:0});
+};
 
 /* ================= PDF daftar pengambilan ================= */
 function wrapTxt(font,t,size,max){
@@ -526,6 +557,151 @@ async function savePdf(){
  b.disabled=false;
 }
 $('#dl').onclick=savePdf;
+
+/* ================= Pilihan mode: Packing List / Gabung Daftar Pengambilan ================= */
+let MODE=LSG('cek_mode','pack')==='gab'?'gab':'pack';
+function setMode(m){
+ MODE=m;LSS('cek_mode',m);
+ $('#modePack').hidden=m!=='pack';$('#modeGab').hidden=m!=='gab';
+ document.querySelectorAll('#modeSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
+}
+$('#modeSeg').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)setMode(b.dataset.m);});
+setMode(MODE);
+
+/* ================= Gabung PDF "Daftar Pengambilan Barang Keseluruhan" ================= */
+const G={files:[],uid:0,busy:false};
+/* Barang di database berdasarkan nama (huruf besar/kecil dan spasi diabaikan) */
+function itemLoose(n){const it=itemInfo(n);if(it)return it;const k=simp(n);return k?DB.items.find(i=>simp(i.nama)===k)||null:null;}
+function parseJml(t){
+ const s=norm(t),d=/(\d+)\s*Dus/i.exec(s),p=/(\d+)\s*Pcs/i.exec(s);
+ if(!d&&!p){const n=/^(\d+)$/.exec(s);return n?{dus:0,pcs:+n[1]}:null;}
+ return{dus:d?+d[1]:0,pcs:p?+p[1]:0};
+}
+/* Satu halaman -> {rows:[{no,nama,jml}],note} atau null kalau bukan halaman Daftar Pengambilan Barang Keseluruhan */
+function parseDaftarPage(items){
+ const its=items.filter(x=>x.str&&x.str.trim()).map(x=>({s:norm(x.str),x:x.transform[4],y:x.transform[5],w:x.width||0}));
+ if(!its.some(i=>/Daftar\s*Pengambilan\s*Barang\s*Keseluruhan/i.test(i.s)))return null;
+ const hN=its.find(i=>/^Nama\s*Barang$/i.test(i.s));if(!hN)return null;
+ const hJ=its.find(i=>/^Jumlah$/i.test(i.s)&&Math.abs(i.y-hN.y)<3);if(!hJ)return null;
+ const nums=its.filter(i=>/^\d+\.$/.test(i.s)&&i.x<hN.x&&i.y<hN.y-3).sort((a,b)=>b.y-a.y);
+ if(!nums.length)return{rows:[],note:''};
+ let rh=hN.y-nums[0].y;if(nums.length>1)rh=Math.min(rh,nums[0].y-nums[1].y);
+ const rows=nums.map(n=>({no:parseInt(n.s),y:n.y,n:[],j:[]}));
+ its.forEach(i=>{
+  if(i.y>=hN.y-3||i.x<hN.x-3)return;
+  let best=null,bd=1e9;rows.forEach(r=>{const d=Math.abs(r.y-i.y);if(d<bd){bd=d;best=r;}});
+  if(!best||bd>rh*.45)return;
+  (i.x>=hJ.x-3?best.j:best.n).push(i);
+ });
+ const note=its.filter(i=>/belum ada di database/i.test(i.s)).map(i=>i.s).join(' ');
+ return{note,rows:rows.map(r=>({no:r.no,nama:norm(r.n.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ')),jml:norm(r.j.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' '))})).filter(r=>r.nama)};
+}
+async function parseDaftar(f){
+ const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+ const rows=[],notes=[],bad=[];let pages=0;
+ try{
+  for(let i=1;i<=doc.numPages;i++){
+   const r=parseDaftarPage((await (await doc.getPage(i)).getTextContent()).items);
+   if(!r)continue;pages++;
+   if(r.note)notes.push(r.note);
+   r.rows.forEach(x=>{const q=parseJml(x.jml);if(!q){bad.push(`${x.nama} ("${x.jml||'kosong'}")`);return;}rows.push({nama:x.nama,dus:q.dus,pcs:q.pcs});});
+  }
+ }finally{try{doc.destroy();}catch(e){}}
+ const m=/(\d+)\s*resi_(\d+)\s*paket/i.exec(f.name),d=/_(\d{2})-(\d{2})-(\d{4})_(\d{2})-(\d{2})_/.exec(f.name);
+ return{id:++G.uid,name:f.name,rows,pages,notes,bad,resi:m?+m[1]:null,paket:m?+m[2]:null,tgl:d?`${d[1]}/${d[2]} ${d[4]}:${d[5]}`:''};
+}
+function gHitung(){
+ const map=new Map();
+ G.files.forEach(f=>f.rows.forEach(r=>{
+  const k=simp(r.nama);if(!k)return;
+  let g=map.get(k);if(!g){g={nama:r.nama,dus:0,pcs:0,n:0,files:new Set()};map.set(k,g);}
+  g.dus+=r.dus;g.pcs+=r.pcs;g.files.add(f.id);g.n++;
+ }));
+ const rows=[],noIsi=[];let no=0;
+ map.forEach(g=>{
+  const it=itemLoose(g.nama),isi=it?it.isi:0;
+  let txt,tot=null,naik=0;
+  if(isi>1){tot=g.dus*isi+g.pcs;txt=fmtDus(tot,isi);naik=Math.floor(tot/isi)-g.dus;}
+  else{
+   const a=[];if(g.dus)a.push(g.dus+' Dus');if(g.pcs||!g.dus)a.push(g.pcs+' Pcs');txt=a.join(' ');
+   if(g.dus||!it)noIsi.push(g.nama);
+  }
+  rows.push({no:++no,nama:g.nama,txt,isi,tot,naik,gab:g.files.size>1});
+ });
+ const all=G.files.length&&G.files.every(f=>f.resi!=null);
+ return{rows,noIsi,resi:all?G.files.reduce((a,f)=>a+f.resi,0):null,paket:all?G.files.reduce((a,f)=>a+f.paket,0):null,gab:rows.filter(r=>r.gab).length};
+}
+function gmsg(t,cls){const e=$('#gpm');e.textContent=t||'';e.className='msg'+(cls?' '+cls:'');e.hidden=!t;}
+function gRender(){
+ $('#gfl').innerHTML=G.files.map(f=>`<li class="f"><span class="n">${esc(f.name)}</span><small>${f.rows.length} barang${f.resi!=null?` · ${f.resi} resi`:''}</small><button class="x" data-grm="${f.id}" type="button" aria-label="Hapus ${esc(f.name)}">Hapus</button></li>`).join('');
+ const R=$('#gres');
+ if(!G.files.length){R.hidden=true;return;}
+ R.hidden=false;
+ const H=gHitung();
+ $('#gsub').textContent=G.files.length<2?'Baru 1 file. Tambahkan file lain untuk digabung.':`Gabungan ${G.files.length} file. ${H.gab} barang ada di lebih dari satu file dan sudah dijumlahkan.`;
+ $('#gstat').innerHTML=`<div><b>${G.files.length}</b><span>File</span></div><div><b>${H.resi!=null?H.resi:'–'}</b><span>Resi${H.paket!=null?` · ${H.paket} paket`:''}</span></div><div><b>${H.rows.length}</b><span>Jenis barang</span></div>`;
+ let w='';
+ if(DB.state==='loading'&&!DB.items.length)w+=`<div class="alert"><div><b>Database masih dimuat</b>Pcs akan dibulatkan ke Dus setelah database selesai dimuat.</div></div>`;
+ else if(!DB.items.length)w+=`<div class="alert"><div><b>Database barang kosong</b>Tanpa isi per dus, Dus dan Pcs hanya dijumlahkan terpisah. Klik tombol database di atas untuk memuat ulang.</div></div>`;
+ else if(H.noIsi.length)w+=`<div class="alert"><div><b>${H.noIsi.length} barang tidak ada di database barang</b>Dus dan Pcs-nya dijumlahkan terpisah (tidak dibulatkan): ${H.noIsi.map(esc).join(', ')}</div></div>`;
+ const notes=G.files.filter(f=>f.notes.length).map(f=>`${esc(f.name)}: ${esc(f.notes.join(' '))}`);
+ if(notes.length)w+=`<div class="alert"><div><b>Catatan dari file asli</b>${notes.join('<br>')}</div></div>`;
+ const bad=G.files.flatMap(f=>f.bad.map(b=>`${f.name}: ${b}`));
+ if(bad.length)w+=`<div class="alert"><div><b>${bad.length} baris jumlahnya tidak terbaca, tidak ikut dihitung</b>${bad.slice(0,8).map(esc).join('<br>')}</div></div>`;
+ $('#gwarn').innerHTML=w;
+ $('#gtbl').innerHTML=H.rows.length?`<table class="pt"><thead><tr><th>No</th><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>${H.rows.map(r=>`<tr><td>${r.no}.</td><td>${esc(r.nama)}${r.naik>0?`<span class="chg">+${r.naik} Dus dari Pcs</span>`:''}${r.isi>1?`<small>${r.tot} pcs, isi ${r.isi} per dus</small>`:''}</td><td>${esc(r.txt)}</td></tr>`).join('')}</tbody></table>`:'<p class="msg">Tidak ada barang yang terbaca.</p>';
+ $('#gdl').disabled=!H.rows.length;
+}
+async function gAdd(list){
+ if(G.busy)return;
+ const fs=[...list].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
+ if(!fs.length){gmsg('Pilih file PDF.','w');return;}
+ G.busy=true;gmsg('Membaca file...');
+ const notes=[];
+ try{
+  for(const f of fs){
+   try{
+    const r=await parseDaftar(f);
+    if(!r.pages){notes.push(`${f.name}: tidak ada halaman "Daftar Pengambilan Barang Keseluruhan", dilewati.`);continue;}
+    const sig=x=>x.rows.map(y=>y.nama+'|'+y.dus+'|'+y.pcs).join(';');
+    if(G.files.some(x=>sig(x)===sig(r))){notes.push(`${f.name}: isinya sama dengan file yang sudah ada, dilewati.`);continue;}
+    G.files.push(r);
+   }catch(e){console.error(e);notes.push(`${f.name}: gagal dibaca (${(e&&e.message)||e}).`);}
+   gRender();await sleep(0);
+  }
+ }finally{G.busy=false;}
+ gmsg(notes.join(' '),notes.length?'w':'');
+}
+const gdz=$('#gdz'),gfi=$('#gfi');
+gdz.onclick=()=>gfi.click();
+gdz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();gfi.click();}};
+gfi.onchange=()=>{gAdd(gfi.files);gfi.value='';};
+['dragenter','dragover'].forEach(t=>gdz.addEventListener(t,e=>{e.preventDefault();gdz.classList.add('on');}));
+['dragleave','drop'].forEach(t=>gdz.addEventListener(t,e=>{e.preventDefault();gdz.classList.remove('on');}));
+gdz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files)gAdd(e.dataTransfer.files);});
+$('#gfl').addEventListener('click',e=>{const b=e.target.closest('[data-grm]');if(!b)return;G.files=G.files.filter(f=>f.id!==+b.dataset.grm);gmsg('');gRender();});
+async function gSavePdf(){
+ if(!G.files.length)return;
+ if(DB.state==='loading'){toast('Database masih dimuat, coba lagi sebentar lagi.');return;}
+ const H=gHitung();if(!H.rows.length)return;
+ const b=$('#gdl');b.disabled=true;
+ try{
+  const{PDFDocument,StandardFonts}=PDFLib,out=await PDFDocument.create(),now=new Date();
+  const F={bold:await out.embedFont(StandardFonts.HelveticaBold),reg:await out.embedFont(StandardFonts.Helvetica)};
+  const stamp=`${pad2(now.getDate())}/${pad2(now.getMonth()+1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  out.setTitle('Daftar Pengambilan Barang Keseluruhan (Gabungan)');
+  addTablePages(out,F,595,842,{
+   title:`Rekap Gabungan ${stamp}: ${G.files.length} file`+(H.resi!=null?`, ${H.resi} resi, ${H.paket} paket`:''),
+   heading:'Daftar Pengambilan Barang Keseluruhan :',rows:H.rows,
+   note:H.noIsi.length?`${H.noIsi.length} barang tidak ada di database barang, Dus dan Pcs dijumlahkan terpisah.`:''
+  });
+  const name=`Daftar-Pengambilan-Barang-Gabungan_${pad2(now.getDate())}-${pad2(now.getMonth()+1)}-${now.getFullYear()}_${pad2(now.getHours())}-${pad2(now.getMinutes())}`+(H.resi!=null?`_${H.resi}resi_${H.paket}paket`:`_${G.files.length}file`)+'.pdf';
+  downloadBlob(name,new Blob([await out.save()],{type:'application/pdf'}));
+  const m=$('#gdm');m.textContent=`${name} didownload (masuk ke folder Download).`;m.className='msg';m.hidden=false;
+ }catch(e){console.error(e);const m=$('#gdm');m.textContent='Gagal membuat PDF: '+((e&&e.message)||e);m.className='msg e';m.hidden=false;}
+ b.disabled=false;
+}
+$('#gdl').onclick=gSavePdf;
 
 /* ================= Kunci aplikasi (kunci yang sama dengan Kalkulator) ================= */
 function showLock(m){
