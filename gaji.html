@@ -479,6 +479,48 @@ function rekapCanvas(rows,catatan){
  teks(ket,X,y+50,ukur(ket,400,30,R-X),'#666');
  y+=130;
 
+ /* tabel umum: cols [{t:judul,w:lebar,rata}], baris [{sel:[teks...],warna:[...],tebal:[...],bg}] ; teks panjang turun baris */
+ const pecah=(t,f,max)=>{m.font=f;const out=[];let line='';String(t).split(/\s+/).forEach(w=>{const c2=line?line+' '+w:w;if(m.measureText(c2).width>max&&line){out.push(line);line=w;}else line=c2;});if(line)out.push(line);return out.length?out:[''];};
+ const tabel=(cols,baris,opsi={})=>{
+  const x0=[X];cols.forEach((c,i)=>x0.push(x0[i]+c.w));
+  const top=y,LH2=46,pad=24;
+  kotak(X,y,R-X,76,'#1f2937');
+  cols.forEach((c,i)=>{const r2=c.rata==='right',xx=r2?x0[i+1]-20:x0[i]+20;teks(c.t,xx,y+50,ukur(c.t,700,34,c.w-30),'#fff',r2?'right':'left');});
+  y+=76;
+  baris.forEach((b,bi)=>{
+   const f=i=>`${b.tebal&&b.tebal[i]?700:400} 36px ${JF}`;
+   const isi=b.sel.map((t,i)=>cols[i].wrap?pecah(t,f(i),cols[i].w-40):[String(t)]);
+   const h=Math.max(76,pad*2+(Math.max(...isi.map(l=>l.length))-1)*LH2+30);
+   kotak(X,y,R-X,h,b.bg||(bi%2?'#f3f4f6':'#fff'));
+   isi.forEach((ls,i)=>{const c=cols[i],r2=c.rata==='right',xx=r2?x0[i+1]-20:x0[i]+20;
+    ls.forEach((l,li)=>teks(l,xx,y+pad+30+li*LH2,c.wrap?f(i):ukur(l,b.tebal&&b.tebal[i]?700:400,36,c.w-30),(b.warna&&b.warna[i])||'#000',r2?'right':'left'));});
+   y+=h;kotak(X,y-2,R-X,2,'#e5e7eb');
+  });
+  ops.push((t0=>h=>c=>{c.strokeStyle='#000';c.lineWidth=3;c.strokeRect(X,t0,R-X,h);})(top)(y-top));
+ };
+
+ /* rincian penyesuaian: setiap perubahan (dibantu teman, dipacking besok, koreksi, tambahan manual) satu baris */
+ const adj=[];
+ rows.forEach(r=>{
+  r.ents.filter(e=>e.jenis!=='Resi').sort((a,b)=>(a.ubah||0)-(b.ubah||0)).forEach(e=>{
+   kat.forEach(([k,,L,t])=>{
+    const v=e[k];if(!v)return;
+    const d=parse(r.tgl),lb=slipLabel(e,r.tgl);
+    adj.push({tgl:`${HARI[d.getDay()].slice(0,3)}, ${d.getDate()} ${BLN[d.getMonth()]}`,ket:lb.charAt(0).toUpperCase()+lb.slice(1)+(e.cat?` (${e.cat})`:''),L,v,a:v*e[t]});
+   });
+  });
+ });
+ if(adj.length){
+  teks('Rincian penyesuaian',X,y,`700 50px ${JF}`);y+=34;
+  teks('Paket yang ditambah atau dikurangi dari hasil print (sudah masuk ke tabel di atas).',X,y+22,ukur('Paket yang ditambah atau dikurangi dari hasil print (sudah masuk ke tabel di atas).',400,30,R-X),'#666');y+=56;
+  const hijau='#2a7a1f',merah='#d11a1a',tanda=v=>(v<0?'-':'+')+fmtN(Math.abs(v));
+  const sumV=adj.reduce((a,x)=>a+x.a,0);
+  tabel([{t:'Tanggal',w:210},{t:'Keterangan',w:500,wrap:1},{t:'Jenis',w:190},{t:'Paket',w:150,rata:'right'},{t:'Nominal',w:210,rata:'right'}],
+   adj.map(x=>({sel:[x.tgl,x.ket,x.L,tanda(x.v),(x.a<0?'-':'+')+fmtRp(Math.abs(x.a))],warna:[0,0,0,x.v<0?merah:hijau,x.a<0?merah:hijau],tebal:[0,0,0,1,1]}))
+   .concat([{sel:['TOTAL','','','',(sumV<0?'-':'+')+fmtRp(Math.abs(sumV))],warna:[0,0,0,0,sumV<0?merah:hijau],tebal:[1,0,0,0,1],bg:'#e8f0fe'}]));
+  y+=100;
+ }
+
  /* rincian perhitungan */
  teks('Rincian perhitungan',X,y,`700 50px ${JF}`);y+=84;
  kat.forEach(([k,a,L,t])=>{
@@ -499,16 +541,10 @@ function rekapCanvas(rows,catatan){
  /* catatan */
  const baris=String(catatan||'').split('\n').map(s=>s.replace(/^\s*[-•*]\s+/,'').trim()).filter(Boolean);
  if(baris.length){
-  y+=70;kotak(X,y-50,R-X,2,'#ccc');y+=40;
-  teks('Catatan :',X,y,`700 46px ${JF}`);y+=70;
-  m.font=`400 42px ${JF}`;
-  baris.forEach(s=>{
-   const kata=s.split(/\s+/);let line='';const lines=[];
-   kata.forEach(w=>{const t=line?line+' '+w:w;if(m.measureText(t).width>R-X-50&&line){lines.push(line);line=w;}else line=t;});
-   if(line)lines.push(line);
-   ops.push((yy=>c=>{c.fillStyle='#000';c.beginPath();c.arc(X+8,yy-14,8,0,7);c.fill();})(y));
-   lines.forEach(l=>{teks(l,X+40,y,`400 42px ${JF}`);y+=60;});
-  });
+  y+=110;
+  teks('Catatan',X,y,`700 50px ${JF}`);y+=40;
+  tabel([{t:'No',w:110},{t:'Catatan',w:R-X-110,wrap:1}],baris.map((t,i)=>({sel:[(i+1)+'.',t]})));
+  y+=10;
  }
  const cv=document.createElement('canvas');cv.width=W;cv.height=y+70;
  const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,cv.height);
