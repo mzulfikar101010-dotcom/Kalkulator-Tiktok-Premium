@@ -259,7 +259,7 @@ button.p.done::after{color:#b7f0c8}
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
  <div class="setrow"><h4>Tarif gaji packer (per paket)</h4>
-  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun". Donatello = paket yang namanya ada kata "Donatello".</div>
+  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun", dan khusus resi Shopee: semua yang namanya tidak ada kata "jajan" (kecuali KG Bubble). Donatello = paket yang namanya ada kata "Donatello".</div>
   <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"> &nbsp;Donatello Rp <input type="number" id="settd" min="0" style="width:90px;font-size:17px"></div></div>
  <div class="setrow"><h4>Database</h4>
   <div class="sub" style="margin:0 0 8px" id="setdb"></div>
@@ -566,12 +566,14 @@ function plan(){
   if(dk)seen.add(dk);
   all.push({fi,pi:p.pn!=null?p.pn:pi,extra:p.extra||[],name,key,ck,gname:name||UNREAD,mix,love,prods,q:p.qty>1?1:0,seq:all.length,type:p.type,qty:p.qty,mark:p.mark,oid:p.oid,resi:p.resi||'',lines:p.lines||[]});
  }));
- /* urutan: produk tunggal A-Z, lalu yang tak terbaca, resi campuran paling akhir; Qty lebih dari 1 di belakang tiap produk */
- all.sort((a,b)=>(a.mix?1:0)-(b.mix?1:0)||(a.name?0:1)-(b.name?0:1)||coll.compare(a.key,b.key)||a.q-b.q||a.seq-b.seq);
+ /* urutan: semua resi TikTok dulu, resi Shopee selalu dipisah di paling akhir. Di tiap platform: produk tunggal A-Z,
+    lalu yang tak terbaca, resi campuran paling akhir; Qty lebih dari 1 di belakang tiap produk */
+ const spk=i=>i.type==='shopee'?1:0;
+ all.sort((a,b)=>spk(a)-spk(b)||(a.mix?1:0)-(b.mix?1:0)||(a.name?0:1)-(b.name?0:1)||coll.compare(a.key,b.key)||a.q-b.q||a.seq-b.seq);
  return{items:all,dup,miss:all.filter(i=>!i.name).length};
 }
 function finishGroups(map){
- const gs=[...map.values()].sort((a,b)=>(a.mix?1:0)-(b.mix?1:0)||coll.compare(a.key,b.key));
+ const gs=[...map.values()].sort((a,b)=>(a.sp?1:0)-(b.sp?1:0)||(a.mix?1:0)-(b.mix?1:0)||coll.compare(a.key,b.key));
  gs.forEach(g=>{const r=(t,m)=>g.items.filter(i=>i.type===t&&(i.qty>1)===m);
   g.items=[...r('express',false),...r('express',true),...r('cargo',false),...r('cargo',true),...r('shopee',false),...r('shopee',true)];
   g.ex=g.items.filter(i=>i.type==='express').length;g.cg=g.items.length-g.ex;g.mq=g.items.filter(i=>i.qty>1).length;g.qty=g.items.reduce((a,i)=>a+i.qty,0);});
@@ -579,7 +581,8 @@ function finishGroups(map){
 }
 function groupItems(items){
  const map=new Map();
- items.forEach(it=>{if(!map.has(it.key))map.set(it.key,{key:it.key,ck:it.ck,name:it.gname,mix:it.mix,love:it.love,prods:it.prods,items:[]});map.get(it.key).items.push(it);});
+ /* resi Shopee jadi kelompok sendiri (dicetak sesudah semua resi TikTok); key tetap sama supaya gambar produk tetap terpakai */
+ items.forEach(it=>{const sp=it.type==='shopee',mk=(sp?'\u0001sp|':'')+it.key;if(!map.has(mk))map.set(mk,{key:it.key,ck:it.ck,name:it.gname,mix:it.mix,love:it.love,prods:it.prods,sp,items:[]});map.get(mk).items.push(it);});
  return finishGroups(map);
 }
 const label=it=>it.gname||it.name||UNREAD;
@@ -1277,10 +1280,9 @@ function mixHtml(g,i,j,o){
   +g.prods.map((pr,p)=>{const k=imgKey(g,pr),im=S.imgs[k];return`<div class="mixp">${thumbHtml(i,j,p,pr,k)}<div class="t"><b style="text-transform:uppercase;font-size:13px;overflow-wrap:anywhere;display:block">${esc(pr.name)}</b>${im?`<button class="x" type="button" data-gd="${i}|${j}|${p}">Hapus gambar</button>`:''}</div></div>`;}).join('')+'</div>';
 }
 function sabunLines(o){
- const t=sabunTot(o.gs),d=o.gs.filter(isDonatello),dr=d.reduce((a,g)=>a+g.items.length,0),dp=d.reduce((a,g)=>a+g.qty,0);
- const sab=o.gs.filter(g=>isSabun(g)&&!isDonatello(g)),sr=sab.reduce((a,g)=>a+g.items.length,0),sp=sab.reduce((a,g)=>a+g.qty,0);
+ const t=infoTot(o.gs),sr=t.sab.r,sp=t.sab.p,dr=t.don.r,dp=t.don.p;
  if(!(sr>0||sp>0||dr>0||dp>0))return'';
- const jr=o.gs.reduce((a,g)=>a+g.items.length,0)-sr-dr,jp=o.gs.reduce((a,g)=>a+g.qty,0)-sp-dp;
+ const jr=t.reg.r+t.bub.r,jp=t.reg.p+t.bub.p;
  return`<span>Jajan ${jp} paket ${jr} resi</span>`+(sp||sr?`<span>Sabun ${sp} paket ${sr} resi</span>`:'')+(dp||dr?`<span>Donatello ${dp} paket ${dr} resi</span>`:'');
 }
 function cardHtml(o,i){
@@ -1424,13 +1426,22 @@ async function placePrintTime(pg,font,sc,pv,pn,pw,ph,now){
 const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
 /* ---- Halaman Informasi (satu kali di paling depan tiap packer) ----
-   Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"), Sabun (nama ada "sabun"),
+   Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"),
+   Sabun (nama ada "sabun"; khusus resi Shopee juga semua yang namanya tidak ada kata "jajan"),
    Donatello (nama paket ada "Donatello", didahulukan dari kategori lain). Tiap kategori punya tarif per paket (Pengaturan).
    Kategori selain Reguler disembunyikan kalau kosong. */
 const isDonatello=g=>/donatello/i.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
 function infoTot(gs){
  const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
- gs.forEach(g=>{const c=isDonatello(g)?'don':isSabun(g)?'sab':(noteFor(g.mix?g.prods.map(p=>p.name):[g.name])?'bub':'reg');t[c].r+=g.items.length;t[c].p+=g.qty;});
+ /* dihitung per resi, karena satu kelompok produk bisa berisi resi TikTok dan Shopee sekaligus */
+ gs.forEach(g=>{
+  const nm=g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||'');
+  const dasar=isDonatello(g)?'don':isSabun(g)?'sab':null,bub=!dasar&&noteFor(g.mix?g.prods.map(p=>p.name):[g.name]);
+  g.items.forEach(it=>{
+   const c=dasar||(bub?'bub':it.type==='shopee'&&!/jajan/i.test(nm)?'sab':'reg');   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
+   t[c].r++;t[c].p+=it.qty||1;
+  });
+ });
  return t;
 }
 const fmtRp=n=>'Rp'+String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
@@ -1666,7 +1677,7 @@ const packerKey=o=>o.cfg.packer.trim().toUpperCase();
 const ingatNama=()=>{try{PkHist.add(S.parts.map(o=>o.cfg.packer));}catch(e){}};   /* masuk riwayat nama packer */
 /* Kelompok resi yang nama produknya memuat "sabun" (huruf besar/kecil sama saja) dihitung terpisah dari jajan */
 const isSabun=g=>/sabun/i.test((g&&g.name)||'');
-function sabunTot(gs){const s=gs.filter(isSabun);return{sResi:s.reduce((a,g)=>a+g.items.length,0),sPaket:s.reduce((a,g)=>a+g.qty,0)};}
+function sabunTot(gs){const t=infoTot(gs);return{sResi:t.sab.r,sPaket:t.sab.p};}
 /* Halaman Informasi: file terpisah, 1 PDF (1 halaman) per packer, isinya total semua file milik packer itu. Tidak ikut masuk ke PDF hasil convert.
    keys (opsional): hanya packer tertentu. */
 /* Halaman Informasi (PDF 1 halaman) dijadikan gambar JPG, ukuran lebar 1414 px */
@@ -1722,7 +1733,7 @@ async function catatGaji(pend,now){
   ent.forEach(e=>{
    const o=byId.get(e.id);if(!o||o.jenis!=='Resi'||(+o.sab||0)===e.sab)return;
    if(lama.some(x=>x.jenis==='Koreksi'&&(+x.sab||0)!==0&&String(x.tgl)===String(o.tgl)&&nm(x.packer)===nm(o.packer)))return;
-   betul.push(Object.assign({},o,{sab:e.sab}));
+   betul.push(Object.assign({},o,{reg:e.reg,bub:e.bub,sab:e.sab,don:e.don,td:e.td}));   /* semua kategori ikut, supaya paket yang pindah ke sabun tidak terhitung dua kali */
   });
   const r=await rpcAman('gajiSimpan',{entries:ent,lewatiAda:true});
   if(betul.length)await rpcAman('gajiSimpan',{entries:betul,lewatiAda:false});
