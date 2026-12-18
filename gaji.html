@@ -424,6 +424,127 @@ function slipCanvas(r,catatan){
 }
 
 const jpgBlob=cv=>new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
+
+/* ================= Rekap gaji satu packer, banyak tanggal, dalam SATU gambar =================
+   Tabel per hari (jumlah paket tiap jenis + gaji hari itu), baris TOTAL, lalu rincian perhitungan dan total gaji. */
+function rekapCanvas(rows,catatan){
+ const W=1414,X=78,R=1338,ops=[];let y=0;
+ const m=document.createElement('canvas').getContext('2d');
+ const teks=(t,x,yy,f,warna,rata)=>ops.push(c=>{c.font=f;c.fillStyle=warna||'#000';c.textAlign=rata||'left';c.fillText(t,x,yy);});
+ const kotak=(x,yy,w,h,warna)=>ops.push(c=>{c.fillStyle=warna;c.fillRect(x,yy,w,h);});
+ const rp=n=>(n<0?'-':'')+fmtRp(Math.abs(n));
+ const ukur=(t,bobot,px,max)=>{let s=px;m.font=`${bobot} ${s}px ${JF}`;while(s>22&&m.measureText(t).width>max){s-=2;m.font=`${bobot} ${s}px ${JF}`;}return`${bobot} ${s}px ${JF}`;};
+ const kat=[['reg','aReg','Reguler','tr'],['bub','aBub','KG Bubble','tb'],['sab','aSab','Sabun','ts'],['don','aDon','Donatello','td']]
+  .filter(([k],i)=>i===0||rows.some(r=>r[k]));
+ const tot={amt:0};kat.forEach(([k,a])=>{tot[k]=0;tot[a]=0;});
+ rows.forEach(r=>{tot.amt+=r.amt;kat.forEach(([k,a])=>{tot[k]+=r[k];tot[a]+=r[a];});});
+ const nama=rows[0].nama,d1=parse(rows[0].tgl),d2=parse(rows[rows.length-1].tgl);
+ const tgl=d=>`${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
+ const periode=rows.length===1?tgl(d1):(d1.getFullYear()===d2.getFullYear()?`${d1.getDate()} ${BLN[d1.getMonth()]}`:tgl(d1))+' – '+tgl(d2);
+
+ /* kepala */
+ teks('REKAP GAJI',X,110,`700 46px ${JF}`,'#666');
+ teks(nama.toUpperCase(),X-4,210,ukur(nama.toUpperCase(),700,96,R-X-420),'#000');
+ teks(periode,R,140,ukur(periode,700,46,400),'#000','right');
+ teks(`${rows.length} hari kerja`,R,206,`400 40px ${JF}`,'#666','right');
+ kotak(X,250,R-X,5,'#000');
+ y=300;
+
+ /* tabel */
+ const wTgl=320,wGaji=270,wKat=(R-X-wTgl-wGaji)/kat.length;
+ const xs=[X];[wTgl,...kat.map(()=>wKat),wGaji].forEach((w,i)=>xs.push(xs[i]+w));
+ const hH=86,rH=96;
+ kotak(X,y,R-X,hH,'#1f2937');
+ const kepala=['Tanggal',...kat.map(x=>x[2]),'Gaji'];
+ kepala.forEach((t,i)=>{const rata=i===0?'left':'right',xx=i===0?xs[0]+22:xs[i+1]-22;teks(t,xx,y+56,ukur(t,700,36,(xs[i+1]-xs[i])-30),'#fff',rata);});
+ y+=hH;
+ rows.forEach((r,ri)=>{
+  if(ri%2)kotak(X,y,R-X,rH,'#f3f4f6');
+  const d=parse(r.tgl),diedit=r.ents.some(e=>e.jenis!=='Resi');
+  teks(`${HARI[d.getDay()].slice(0,3)}, ${d.getDate()} ${BLN[d.getMonth()]}`,xs[0]+22,y+(diedit?50:60),`700 40px ${JF}`);
+  if(diedit)teks('ada perubahan',xs[0]+22,y+84,`400 26px ${JF}`,'#b45309');
+  kat.forEach(([k],i)=>{const v=r[k];teks(v?fmtN(v):'–',xs[i+2]-22,y+60,`${v?600:400} 40px ${JF}`,v?'#000':'#aaa','right');});
+  teks(rp(r.amt),R-22,y+60,ukur(rp(r.amt),700,40,wGaji-30),'#000','right');
+  y+=rH;
+  kotak(X,y-2,R-X,2,'#e5e7eb');
+ });
+ /* baris total */
+ kotak(X,y,R-X,rH+6,'#e8f0fe');kotak(X,y,R-X,4,'#000');
+ teks('TOTAL',xs[0]+22,y+64,`700 42px ${JF}`);
+ kat.forEach(([k],i)=>teks(fmtN(tot[k]),xs[i+2]-22,y+64,`700 42px ${JF}`,'#000','right'));
+ teks(rp(tot.amt),R-22,y+64,ukur(rp(tot.amt),700,42,wGaji-30),'#1a56db','right');
+ y+=rH+6;
+ ops.push((h=>c=>{c.strokeStyle='#000';c.lineWidth=3;c.strokeRect(X,300,R-X,h);})(y-300));
+ const ket='Angka di kolom jenis paket = jumlah paket (sudah termasuk perubahan seperti dibantu teman).';
+ teks(ket,X,y+50,ukur(ket,400,30,R-X),'#666');
+ y+=130;
+
+ /* rincian perhitungan */
+ teks('Rincian perhitungan',X,y,`700 50px ${JF}`);y+=84;
+ kat.forEach(([k,a,L,t])=>{
+  const n=tot[k],amt=tot[a];
+  const tarif=rows.map(r=>r[t]).find(v=>v>0)||0,pas=tarif&&Math.round(n*tarif)===Math.round(amt);
+  ops.push((yy=>c=>{c.fillStyle='#000';c.beginPath();c.arc(X+8,yy-15,9,0,7);c.fill();})(y));
+  const kiri=`${L} : ${fmtN(n)} paket`+(pas?` × ${fmtRp(tarif)}`:'');
+  teks(kiri,X+40,y,`400 46px ${JF}`);
+  teks(rp(amt),R,y,`700 46px ${JF}`,'#000','right');
+  y+=76;
+ });
+ kotak(X,y-30,R-X,4,'#000');
+ y+=50;
+ teks('Total Gaji',X,y,`700 62px ${JF}`);
+ teks(rp(tot.amt).replace('Rp','Rp '),R,y,`700 66px ${JF}`,'#1a56db','right');
+ y+=40;
+
+ /* catatan */
+ const baris=String(catatan||'').split('\n').map(s=>s.replace(/^\s*[-•*]\s+/,'').trim()).filter(Boolean);
+ if(baris.length){
+  y+=70;kotak(X,y-50,R-X,2,'#ccc');y+=40;
+  teks('Catatan :',X,y,`700 46px ${JF}`);y+=70;
+  m.font=`400 42px ${JF}`;
+  baris.forEach(s=>{
+   const kata=s.split(/\s+/);let line='';const lines=[];
+   kata.forEach(w=>{const t=line?line+' '+w:w;if(m.measureText(t).width>R-X-50&&line){lines.push(line);line=w;}else line=t;});
+   if(line)lines.push(line);
+   ops.push((yy=>c=>{c.fillStyle='#000';c.beginPath();c.arc(X+8,yy-14,8,0,7);c.fill();})(y));
+   lines.forEach(l=>{teks(l,X+40,y,`400 42px ${JF}`);y+=60;});
+  });
+ }
+ const cv=document.createElement('canvas');cv.width=W;cv.height=y+70;
+ const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,cv.height);
+ ops.forEach(f=>f(c));
+ return cv;
+}
+async function openRekap(rows){
+ if(!rows.length)return;
+ try{await Promise.all([document.fonts.load('400 50px Inter'),document.fonts.load('700 50px Inter')]);}catch(e){}
+ const nama=rows[0].nama,key='rekap|'+nama;
+ $('#dialog').innerHTML=`<h3>Rekap gaji ${esc(nama)} (1 gambar)</h3>
+  <p class="mute" style="margin:0 0 10px">${rows.length} hari, ${dshort(rows[0].tgl)} sampai ${dshort(rows[rows.length-1].tgl)}. Semua hari dan totalnya ada dalam satu gambar.</p>
+  <label class="fl" for="rkc">Catatan <span style="font-weight:400">(satu baris satu poin, boleh kosong)</span></label>
+  <textarea id="rkc" class="sc" rows="3">${esc(catGet(key))}</textarea><img class="slip" id="rki" alt="Rekap gaji ${esc(nama)}">
+  <div class="sbar"><button class="btn2" type="button" data-x>Tutup</button><button class="btn2" type="button" id="sUnduh">Unduh JPG</button><button class="btn2 p" type="button" id="sBagi" hidden>Bagikan</button></div>`;
+ $('#ovd').classList.add('show');
+ let file=null,versi=0,tmr=0,kerja=null;
+ const fname=`Rekap-Gaji-${nama.replace(/[^\p{L}\p{N}]+/gu,'-')}-${rows[0].tgl}_sd_${rows[rows.length-1].tgl}.jpg`;
+ const gambar=()=>kerja=(async()=>{
+  const v=++versi,img=$('#rki');if(img)img.style.opacity='.45';
+  await new Promise(ok=>setTimeout(ok,20));
+  if(v!==versi||!document.contains(img))return;
+  const blob=await jpgBlob(rekapCanvas(rows,$('#rkc').value));
+  if(v!==versi||!document.contains(img))return;
+  file=new File([blob],fname,{type:'image/jpeg'});
+  const lama=img.src;img.src=URL.createObjectURL(file);img.style.opacity='';
+  if(lama.startsWith('blob:'))URL.revokeObjectURL(lama);
+ })();
+ $('#rkc').oninput=e=>{catSet(key,e.target.value);clearTimeout(tmr);$('#rki').style.opacity='.45';tmr=setTimeout(gambar,350);};
+ const tunggu=async()=>{if(tmr){clearTimeout(tmr);tmr=0;gambar();}await kerja;};
+ await gambar();
+ const bagi=$('#sBagi');
+ if(file&&navigator.canShare&&navigator.canShare({files:[file]}))bagi.hidden=false;
+ bagi.onclick=async()=>{await tunggu();navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')toast('Tidak bisa dibagikan, pakai Unduh JPG');});};
+ $('#sUnduh').onclick=async()=>{await tunggu();const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);};
+}
 async function openJpg(rows){
  if(!rows.length)return;
  try{await Promise.all([document.fonts.load('400 50px Inter'),document.fonts.load('700 50px Inter')]);}catch(e){}
@@ -545,7 +666,7 @@ function render(){
  }
  if(F.packer){
   const rs=rows.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl)),sum=rs.reduce((a,r)=>a+r.amt,0);
-  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Slip JPG semua tanggal" aria-label="Slip JPG semua tanggal">${IC.file}</button></div>
+  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Rekap semua tanggal (1 gambar JPG)" aria-label="Rekap semua tanggal dalam 1 gambar JPG">${IC.file}</button></div>
    <div class="cols"><div>Tanggal</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Donatello</div><div class="r">Total</div><div></div></div>
    ${rs.map(r=>rowHtml(r,true)).join('')}</section>`;
   return;
@@ -772,7 +893,7 @@ document.addEventListener('click',e=>{
  const d=t.dataset;
  if(d.pre){applyPre(d.pre);LSS('gj-filter',F);return render();}
  if(d.copy){const r=rowByKey(d.copy);if(r)openJpg([r]);return;}
- if(d.copypacker){openJpg(buildRows(effective()).filter(inRange).sort((a,b)=>a.tgl.localeCompare(b.tgl)));return;}
+ if(d.copypacker){openRekap(buildRows(effective()).filter(inRange).sort((a,b)=>a.tgl.localeCompare(b.tgl)));return;}
  if(d.copyday){openJpg(buildRows(effective()).filter(r=>r.tgl===d.copyday&&inRange(r)).sort((a,b)=>a.nama.localeCompare(b.nama,'id')));return;}
  if(d.edit)return openEdit(d.edit);
  if(t.id==='pkmgr')return openRen('');
