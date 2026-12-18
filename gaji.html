@@ -426,7 +426,8 @@ function slipCanvas(r,catatan){
 const jpgBlob=cv=>new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
 
 /* ================= Rekap gaji satu packer, banyak tanggal, dalam SATU gambar =================
-   Tabel per hari (jumlah paket tiap jenis + gaji hari itu), baris TOTAL, lalu rincian perhitungan dan total gaji. */
+   Tabel atas = hasil print asli per hari (TANPA penyesuaian). Tabel penyesuaian = semua tambah/kurang (dibantu teman, dipacking
+   besok, koreksi, manual). Rincian perhitungan: gaji hasil print ± total penyesuaian = Total Gaji. */
 function rekapCanvas(rows,catatan){
  const W=1414,X=78,R=1338,ops=[];let y=0;
  const m=document.createElement('canvas').getContext('2d');
@@ -436,8 +437,13 @@ function rekapCanvas(rows,catatan){
  const ukur=(t,bobot,px,max)=>{let s=px;m.font=`${bobot} ${s}px ${JF}`;while(s>22&&m.measureText(t).width>max){s-=2;m.font=`${bobot} ${s}px ${JF}`;}return`${bobot} ${s}px ${JF}`;};
  const kat=[['reg','aReg','Reguler','tr'],['bub','aBub','KG Bubble','tb'],['sab','aSab','Sabun','ts'],['don','aDon','Donatello','td']]
   .filter(([k],i)=>i===0||rows.some(r=>r[k]));
+ /* hasil print asli saja (jenis Resi) */
+ const tarifK={reg:'tr',bub:'tb',sab:'ts',don:'td'};
+ const P=rows.map(r=>{const o={amt:0};kat.forEach(([k,a])=>{o[k]=0;o[a]=0;});
+  r.ents.filter(e=>e.jenis==='Resi').forEach(e=>kat.forEach(([k,a])=>{o[k]+=e[k];o[a]+=e[k]*e[tarifK[k]];o.amt+=e[k]*e[tarifK[k]];}));return o;});
  const tot={amt:0};kat.forEach(([k,a])=>{tot[k]=0;tot[a]=0;});
- rows.forEach(r=>{tot.amt+=r.amt;kat.forEach(([k,a])=>{tot[k]+=r[k];tot[a]+=r[a];});});
+ P.forEach(o=>{tot.amt+=o.amt;kat.forEach(([k,a])=>{tot[k]+=o[k];tot[a]+=o[a];});});
+ const totAkhir=rows.reduce((a,r)=>a+r.amt,0);
  const nama=rows[0].nama,d1=parse(rows[0].tgl),d2=parse(rows[rows.length-1].tgl);
  const tgl=d=>`${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
  const periode=rows.length===1?tgl(d1):(d1.getFullYear()===d2.getFullYear()?`${d1.getDate()} ${BLN[d1.getMonth()]}`:tgl(d1))+' – '+tgl(d2);
@@ -462,9 +468,10 @@ function rekapCanvas(rows,catatan){
   if(ri%2)kotak(X,y,R-X,rH,'#f3f4f6');
   const d=parse(r.tgl),diedit=r.ents.some(e=>e.jenis!=='Resi');
   teks(`${HARI[d.getDay()].slice(0,3)}, ${d.getDate()} ${BLN[d.getMonth()]}`,xs[0]+22,y+(diedit?50:60),`700 40px ${JF}`);
-  if(diedit)teks('ada perubahan',xs[0]+22,y+84,`400 26px ${JF}`,'#b45309');
-  kat.forEach(([k],i)=>{const v=r[k];teks(v?fmtN(v):'–',xs[i+2]-22,y+60,`${v?600:400} 40px ${JF}`,v?'#000':'#aaa','right');});
-  teks(rp(r.amt),R-22,y+60,ukur(rp(r.amt),700,40,wGaji-30),'#000','right');
+  if(diedit)teks('ada penyesuaian',xs[0]+22,y+84,`400 26px ${JF}`,'#b45309');
+  const o=P[ri];
+  kat.forEach(([k],i)=>{const v=o[k];teks(v?fmtN(v):'–',xs[i+2]-22,y+60,`${v?600:400} 40px ${JF}`,v?'#000':'#aaa','right');});
+  teks(o.amt?rp(o.amt):'–',R-22,y+60,ukur(rp(o.amt),700,40,wGaji-30),o.amt?'#000':'#aaa','right');
   y+=rH;
   kotak(X,y-2,R-X,2,'#e5e7eb');
  });
@@ -472,10 +479,10 @@ function rekapCanvas(rows,catatan){
  kotak(X,y,R-X,rH+6,'#e8f0fe');kotak(X,y,R-X,4,'#000');
  teks('TOTAL',xs[0]+22,y+64,`700 42px ${JF}`);
  kat.forEach(([k],i)=>teks(fmtN(tot[k]),xs[i+2]-22,y+64,`700 42px ${JF}`,'#000','right'));
- teks(rp(tot.amt),R-22,y+64,ukur(rp(tot.amt),700,42,wGaji-30),'#1a56db','right');
+ teks(rp(tot.amt),R-22,y+64,ukur(rp(tot.amt),700,42,wGaji-30),'#000','right');
  y+=rH+6;
  ops.push((h=>c=>{c.strokeStyle='#000';c.lineWidth=3;c.strokeRect(X,300,R-X,h);})(y-300));
- const ket='Angka di kolom jenis paket = jumlah paket (sudah termasuk perubahan seperti dibantu teman).';
+ const ket='Tabel ini hasil print asli, belum termasuk penyesuaian. Penyesuaian ada di tabel berikutnya.';
  teks(ket,X,y+50,ukur(ket,400,30,R-X),'#666');
  y+=130;
 
@@ -512,7 +519,8 @@ function rekapCanvas(rows,catatan){
  });
  if(adj.length){
   teks('Rincian penyesuaian',X,y,`700 50px ${JF}`);y+=34;
-  teks('Paket yang ditambah atau dikurangi dari hasil print (sudah masuk ke tabel di atas).',X,y+22,ukur('Paket yang ditambah atau dikurangi dari hasil print (sudah masuk ke tabel di atas).',400,30,R-X),'#666');y+=56;
+  const sub2='Tambahan (+) dan pengurangan (−) di luar hasil print. Totalnya dihitung di rincian perhitungan.';
+  teks(sub2,X,y+22,ukur(sub2,400,30,R-X),'#666');y+=56;
   const hijau='#2a7a1f',merah='#d11a1a',tanda=v=>(v<0?'-':'+')+fmtN(Math.abs(v));
   const sumV=adj.reduce((a,x)=>a+x.a,0);
   tabel([{t:'Tanggal',w:210},{t:'Keterangan',w:500,wrap:1},{t:'Jenis',w:190},{t:'Paket',w:150,rata:'right'},{t:'Nominal',w:210,rata:'right'}],
@@ -523,19 +531,28 @@ function rekapCanvas(rows,catatan){
 
  /* rincian perhitungan */
  teks('Rincian perhitungan',X,y,`700 50px ${JF}`);y+=84;
+ teks('Hasil print',X,y,`700 40px ${JF}`,'#444');y+=64;
  kat.forEach(([k,a,L,t])=>{
   const n=tot[k],amt=tot[a];
+  if(!n&&!amt&&k!=='reg')return;
   const tarif=rows.map(r=>r[t]).find(v=>v>0)||0,pas=tarif&&Math.round(n*tarif)===Math.round(amt);
   ops.push((yy=>c=>{c.fillStyle='#000';c.beginPath();c.arc(X+8,yy-15,9,0,7);c.fill();})(y));
   const kiri=`${L} : ${fmtN(n)} paket`+(pas?` × ${fmtRp(tarif)}`:'');
   teks(kiri,X+40,y,`400 46px ${JF}`);
-  teks(rp(amt),R,y,`700 46px ${JF}`,'#000','right');
-  y+=76;
+  teks(rp(amt),R,y,`400 46px ${JF}`,'#000','right');
+  y+=72;
  });
+ kotak(X,y-34,R-X,2,'#999');y+=14;
+ teks('Gaji hasil print',X,y,`700 46px ${JF}`);teks(rp(tot.amt),R,y,`700 46px ${JF}`,'#000','right');y+=80;
+ const penyes=totAkhir-tot.amt;
+ teks('Penyesuaian',X,y,`700 46px ${JF}`);
+ teks(adj.length?'(total tabel penyesuaian)':'(tidak ada)',X+310,y,`400 34px ${JF}`,'#666');
+ teks((penyes<0?'− ':'+ ')+fmtRp(Math.abs(penyes)),R,y,`700 46px ${JF}`,penyes<0?'#d11a1a':penyes>0?'#2a7a1f':'#000','right');
+ y+=72;
  kotak(X,y-30,R-X,4,'#000');
  y+=50;
  teks('Total Gaji',X,y,`700 62px ${JF}`);
- teks(rp(tot.amt).replace('Rp','Rp '),R,y,`700 66px ${JF}`,'#1a56db','right');
+ teks(rp(totAkhir).replace('Rp','Rp '),R,y,`700 66px ${JF}`,'#1a56db','right');
  y+=40;
 
  /* catatan */
