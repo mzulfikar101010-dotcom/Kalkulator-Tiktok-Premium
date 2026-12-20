@@ -129,10 +129,10 @@ details.isi[open] summary::before{content:"\25BE  "}
 
 <div id="modePack">
 <section class="cardx">
- <h2><span class="n">1</span>Upload PDF Packing List</h2>
- <p class="sub">Dari TikTok Shop: file <b>Packing slip</b> (satu halaman per pesanan). Boleh banyak file sekaligus. Ini hanya untuk mengecek: tidak ada yang disimpan ke spreadsheet dan semua diproses di perangkatmu.</p>
- <div class="drop" id="dz" tabindex="0" role="button"><b>Tarik file PDF ke sini</b> atau klik untuk memilih<small>Packing slip boleh sekaligus atau satu per satu.</small></div>
- <input type="file" id="fi" accept="application/pdf" multiple hidden>
+ <h2><span class="n">1</span>Upload Packing List atau file pesanan Excel</h2>
+ <p class="sub">Dari TikTok Shop: file <b>Packing slip</b> (PDF, satu halaman per pesanan) atau file <b>pesanan Untuk Dikirim</b> (Excel .xlsx hasil Ekspor pesanan). Boleh banyak file sekaligus, dan PDF dan Excel boleh dicampur: pesanan yang sama hanya dihitung sekali. Ini hanya untuk mengecek: tidak ada yang disimpan ke spreadsheet dan semua diproses di perangkatmu.</p>
+ <div class="drop" id="dz" tabindex="0" role="button"><b>Tarik file PDF atau Excel ke sini</b> atau klik untuk memilih<small>Packing slip (.pdf) atau pesanan Untuk Dikirim (.xlsx), boleh sekaligus atau satu per satu.</small></div>
+ <input type="file" id="fi" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
  <ul id="fl"></ul>
  <div class="bar" id="pbar" hidden><i></i></div>
  <p class="msg" id="pm" hidden></p>
@@ -431,6 +431,84 @@ async function parseFile(f,onProg){
  return{id:++S.uid,name:f.name,orders,pages,skipped,dup,warns};
 }
 
+/* ================= Membaca file pesanan Excel (.xlsx) =================
+   Ekspor pesanan TikTok Shop ("Untuk Dikirim"): satu baris per SKU, kolom Order ID, Product Name, Variation, Quantity.
+   Juga dikenali: ekspor Shopee (No. Pesanan, Nama Produk, Nama Variasi, Jumlah). Dibaca langsung di browser tanpa library. */
+async function unzipEntries(bytes){
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let e=-1;
+ for(let i=bytes.length-22;i>=Math.max(0,bytes.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break;}
+ if(e<0)throw new Error('bukan file Excel .xlsx yang valid');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=new Map(),dec=new TextDecoder();
+ for(let k=0;k<n;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const met=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=dec.decode(bytes.subarray(p+46,p+46+nl));
+  out.set(name.replace(/^\//,''),{met,cs,lo});p+=46+nl+xl+cl;
+ }
+ const read=async name=>{
+  const z=out.get(name);if(!z)return null;
+  const off=z.lo+30+dv.getUint16(z.lo+26,true)+dv.getUint16(z.lo+28,true),raw=bytes.subarray(off,off+z.cs);
+  if(z.met===0)return dec.decode(raw);
+  if(z.met!==8)throw new Error('format kompresi Excel tidak dikenal');
+  if(typeof DecompressionStream!=='function')throw new Error('browser ini terlalu lama untuk membaca Excel, pakai Chrome versi terbaru');
+  const st=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(st).text();
+ };
+ return{names:[...out.keys()],read};
+}
+const xmlDec=t=>t.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,d)=>String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&amp;/g,'&');
+const colNum=c=>{let n=0;for(const ch of c)n=n*26+ch.charCodeAt(0)-64;return n-1;};
+/* -> array baris, tiap baris array nilai teks (sheet pertama) */
+async function readXlsx(bytes){
+ const z=await unzipEntries(bytes);
+ let sheet='xl/worksheets/sheet1.xml';
+ const wb=await z.read('xl/workbook.xml'),rels=await z.read('xl/_rels/workbook.xml.rels');
+ if(wb&&rels){
+  const rid=(/<sheet\b[^>]*\br:id="([^"]+)"/.exec(wb)||[])[1];
+  const rel=rid&&new RegExp('<Relationship\\b[^>]*Id="'+rid+'"[^>]*>').exec(rels);
+  const tg=rel&&(/Target="([^"]+)"/.exec(rel[0])||[])[1];
+  if(tg)sheet=tg.startsWith('/')?tg.slice(1):'xl/'+tg.replace(/^\.\//,'');
+ }
+ if(!z.names.includes(sheet))sheet=z.names.find(n=>/^xl\/worksheets\/[^/]+\.xml$/.test(n));
+ if(!sheet)throw new Error('sheet tidak ditemukan di file Excel');
+ const ssx=await z.read('xl/sharedStrings.xml'),ss=[];
+ if(ssx)ssx.replace(/<si>([\s\S]*?)<\/si>/g,(m,b)=>{let t='';b.replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g,(m2,x)=>{t+=x;});ss.push(xmlDec(t));});
+ const xml=await z.read(sheet),rows=[];
+ const re=/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;let m;
+ while((m=re.exec(xml))){
+  const at=m[1],ref=/\br="([A-Z]+)(\d+)"/.exec(at);if(!ref)continue;
+  const t=(/\bt="([^"]+)"/.exec(at)||[])[1],b=m[2]||'';
+  let v;
+  if(t==='inlineStr'){v='';b.replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g,(m2,x)=>{v+=x;});v=xmlDec(v);}
+  else{const vv=/<v>([\s\S]*?)<\/v>/.exec(b);v=vv?xmlDec(vv[1]):'';if(t==='s')v=ss[+v]||'';}
+  const r=+ref[2]-1,c=colNum(ref[1]);(rows[r]=rows[r]||[])[c]=v;
+ }
+ return rows;
+}
+const XCOL={oid:['order id','no. pesanan','no pesanan'],name:['product name','nama produk'],sku:['variation','nama variasi','variasi'],qty:['quantity','jumlah'],st:['order status','status pesanan'],cancel:['cancelation/return type']};
+async function parseXlsx(f){
+ const rows=await readXlsx(new Uint8Array(await f.arrayBuffer()));
+ const hi=rows.findIndex(r=>r&&r.some(c=>XCOL.oid.includes(String(c||'').trim().toLowerCase())));
+ if(hi<0)return{id:++S.uid,name:f.name,orders:[],pages:0,skipped:0,dup:0,warns:[],xlsx:true,bukan:true};
+ const H=rows[hi].map(c=>String(c||'').trim().toLowerCase()),ix={};
+ Object.keys(XCOL).forEach(k=>{ix[k]=H.findIndex(h=>XCOL[k].includes(h));});
+ if(ix.name<0||ix.qty<0)throw new Error('kolom nama produk atau jumlah tidak ditemukan');
+ const by=new Map(),warns=[];let batal=0;
+ rows.slice(hi+1).forEach(r=>{
+  if(!r)return;
+  const oid=String(r[ix.oid]||'').trim();
+  if(!/^\d{6,}$/.test(oid))return;                  /* baris keterangan kolom / baris kosong */
+  const st=ix.st>=0?String(r[ix.st]||''):'',cn=ix.cancel>=0?String(r[ix.cancel]||''):'';
+  if(/batal|cancel/i.test(st)||/cancel/i.test(cn)){batal++;return;}
+  const name=norm(r[ix.name]),sku=ix.sku>=0?norm(r[ix.sku]):'',q=parseInt(String(r[ix.qty]||'').replace(/[^0-9]/g,''),10);
+  if(!name)return;
+  let o=by.get(oid);if(!o){o={oid,lines:[],total:null};by.set(oid,o);}
+  o.lines.push({name,sku,qty:q>0?q:1});
+ });
+ if(batal)warns.push(`${f.name}: ${batal} baris pesanan dibatalkan tidak dihitung`);
+ return{id:++S.uid,name:f.name,orders:[...by.values()],pages:0,skipped:0,dup:0,warns,xlsx:true};
+}
+
 /* ================= Hitung ================= */
 function aggregate(){
  const seen=new Set(),groups=new Map(),warns=[];let orders=0,dups=0,pak=0;
@@ -503,15 +581,17 @@ function msg(t,cls){const e=$('#pm');e.textContent=t||'';e.className='msg'+(cls?
 /* ================= Upload ================= */
 async function addFiles(list){
  if(S.busy)return;
- const fs=[...list].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
- if(!fs.length){msg('Pilih file PDF.','w');return;}
+ const fs=[...list].filter(f=>/\.(pdf|xlsx)$/i.test(f.name)||f.type==='application/pdf');
+ if(!fs.length){msg('Pilih file PDF packing slip atau Excel pesanan (.xlsx).','w');return;}
  S.busy=true;msg('');const bar=$('#pbar');bar.hidden=false;
  const notes=[];
  try{
   for(const[k,f]of fs.entries()){
    try{
-    const r=await parseFile(f,(i,n)=>{msg(`Membaca file ${k+1} dari ${fs.length}: halaman ${i} dari ${n}...`);bar.firstElementChild.style.width=((k+i/n)/fs.length*100)+'%';});
-    if(!r.orders.length){notes.push(`${f.name}: bukan Packing List (mungkin resi atau picking list), dilewati.`);continue;}
+    const xl=/\.xlsx$/i.test(f.name);
+    if(xl){msg(`Membaca file ${k+1} dari ${fs.length}: ${f.name}...`);bar.firstElementChild.style.width=((k+.5)/fs.length*100)+'%';}
+    const r=xl?await parseXlsx(f):await parseFile(f,(i,n)=>{msg(`Membaca file ${k+1} dari ${fs.length}: halaman ${i} dari ${n}...`);bar.firstElementChild.style.width=((k+i/n)/fs.length*100)+'%';});
+    if(!r.orders.length){notes.push(xl?`${f.name}: tidak ada pesanan yang terbaca (kolom Order ID tidak ditemukan atau semua dibatalkan), dilewati.`:`${f.name}: bukan Packing List (mungkin resi atau picking list), dilewati.`);continue;}
     if(S.files.some(x=>x.name===f.name&&x.orders.length===r.orders.length&&x.orders[0].oid===r.orders[0].oid)){notes.push(`${f.name}: sudah ada, dilewati.`);continue;}
     S.files.push(r);
     if(r.skipped)notes.push(`${f.name}: ${r.skipped} halaman bukan packing list dilewati.`);
