@@ -1719,25 +1719,45 @@ function overallData(){
    jadi convert ulang file yang sama tidak menggandakan gaji. Kalau gagal terkirim, disimpan di antrean perangkat (gj-pend)
    dan dikirim otomatis dari halaman Gaji. */
 const hashStr=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36);};
-async function catatGaji(pend,now){
+/* ================= Resi yang sudah pernah di-Convert (3 hari terakhir, disimpan di sheet "Resi Terconvert") =================
+   Yang disimpan hanya sidik pendek tiap resi (12 huruf/angka), waktu, dan nama packer. */
+const hashStr2=t=>{let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
+const kodeResi=it=>{const t=String(it.oid||'')+'|'+String(it.resi||'');return hashStr(t)+hashStr2(t);};
+/* null = batal convert; true = lanjut walau ada resi yang pernah di-Convert; false = semua resi baru */
+async function cekResiLama(pend){
+ const items=pend.flatMap(([o])=>o.items),kode=[...new Set(items.map(kodeResi))];
+ if(!kode.length)return false;
+ msg('#cst','Mengecek resi yang sudah pernah di-Convert...');
+ let ada;
+ try{ada=(await rpcAman('resiCek',{kode})).ada||[];}
+ catch(e){
+  const t=((e&&e.message)||String(e)).replace(/aksi tidak dikenal\.?/i,'Kode.gs belum diperbarui');
+  return confirm(`Tidak bisa mengecek resi yang sudah pernah di-Convert (${t}).\n\nLanjut convert? Gaji tetap dicatat, jadi pastikan resi ini belum pernah di-Convert.`)?false:null;
+ }
+ if(!ada.length)return false;
+ const byK=new Map(ada.map(x=>[x.k,x])),grp=new Map();let n=0;
+ items.forEach(it=>{const x=byK.get(kodeResi(it));if(!x)return;n++;
+  const d=new Date(x.ts),label=`${x.packer||'tanpa nama'} (${d.getDate()} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][d.getMonth()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())})`;
+  grp.set(label,(grp.get(label)||0)+1);});
+ const daftar=[...grp].sort((a,b)=>b[1]-a[1]),baris=daftar.slice(0,6).map(([l,c])=>`• ${c} resi, dulu oleh ${l}`).join('\n')+(daftar.length>6?`\n• dan ${daftar.length-6} lainnya`:'');
+ return confirm(`RESI SUDAH PERNAH DI-CONVERT\n\n${n} dari ${items.length} resi sudah pernah di-Convert dalam 3 hari terakhir:\n${baris}\n\nLanjutkan?\nOK = lanjut, gajinya dihitung lagi sesuai packer sekarang.\nBatal = tidak jadi convert.`)?true:null;
+}
+async function catatResi(pend){
+ const daftar=[];pend.forEach(([o])=>{const p=o.cfg.packer.trim();o.items.forEach(it=>daftar.push({k:kodeResi(it),packer:p}));});
+ if(!daftar.length)return'tidak ada resi.';
+ try{const r=await rpcAman('resiCatat',{daftar});return`${daftar.length} resi dicatat (disimpan 3 hari).`;}
+ catch(e){return'gagal dicatat ('+((e&&e.message)||e).replace(/aksi tidak dikenal\.?/i,'Kode.gs belum diperbarui')+'). Peringatan convert ulang untuk resi ini tidak akan muncul.';}
+}
+async function catatGaji(pend,now,ulang){
  const tgl=`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`,ent=[];
  pend.forEach(([o])=>{
   const t=infoTot(o.gs),ids=o.items.map(it=>String(it.oid||'')+'|'+String(it.resi||'')).sort().join(',');
-  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`,tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,don:t.don.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,td:CFG.tarifDon,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
+  /* ulang = sudah dikonfirmasi convert ulang: ID dibuat baru supaya gajinya benar-benar dicatat lagi */
+  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`+(ulang?'_u'+now.getTime().toString(36):''),tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,don:t.don.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,td:CFG.tarifDon,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
  });
  try{
-  /* Catatan resi lama yang angka sabunnya beda dibetulkan jadi jumlah paket. Tanggal, tarif, dan urutannya tetap.
-     Catatan manual tidak disentuh; baris yang sabunnya sudah dikoreksi sendiri juga dilewati. */
-  const lama=(await rpcAman('gajiList')).entries||[],byId=new Map(lama.map(e=>[String(e.id),e])),nm=s=>String(s).trim().replace(/\s+/g,' ').toLowerCase();
-  const betul=[];
-  ent.forEach(e=>{
-   const o=byId.get(e.id);if(!o||o.jenis!=='Resi'||(+o.sab||0)===e.sab)return;
-   if(lama.some(x=>x.jenis==='Koreksi'&&(+x.sab||0)!==0&&String(x.tgl)===String(o.tgl)&&nm(x.packer)===nm(o.packer)))return;
-   betul.push(Object.assign({},o,{reg:e.reg,bub:e.bub,sab:e.sab,don:e.don,td:e.td}));   /* semua kategori ikut, supaya paket yang pindah ke sabun tidak terhitung dua kali */
-  });
   const r=await rpcAman('gajiSimpan',{entries:ent,lewatiAda:true});
-  if(betul.length)await rpcAman('gajiSimpan',{entries:betul,lewatiAda:false});
-  return `${r.jumlah} catatan baru dikirim ke Google Sheets`+(r.dilewati?`, ${r.dilewati} sudah ada (tidak digandakan)`:'')+(betul.length?`, ${betul.length} catatan sabun lama dibetulkan`:'')+'.';
+  return `${r.jumlah} catatan baru dikirim ke Google Sheets`+(r.dilewati?`, ${r.dilewati} sudah ada (tidak digandakan)`:'')+'.';
  }catch(e){
   const q=LSG('gj-pend',[]);q.push({t:'s',lewati:true,entries:ent});LSS('gj-pend',q);
   return `belum terkirim (${(e&&e.message)||e}). Tersimpan di perangkat ini dan dikirim otomatis dari halaman Gaji.`;
@@ -1756,6 +1776,8 @@ async function convertAll(){
  /* Convert = menekan keempat tombol simpan sekaligus. Izin ke semua folder diminta di awal, selagi tombol baru diketuk (sebelum proses panjang). */
  for(const k of['zip','info','infopg','overall'])await dirReady(k,true);
  S.cbusy=true;updSummary();
+ const ulang=await cekResiLama(pend);
+ if(ulang===null){S.cbusy=false;updSummary();msg('#cst','Convert dibatalkan. Resi yang sudah pernah di-Convert tidak dihitung lagi.');return;}
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();let ok=false;
  try{
   for(const[k,[o,i]]of pend.entries()){
@@ -1772,7 +1794,8 @@ async function convertAll(){
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
  if(!ok)return;
  msg('#cst','Mencatat gaji packer...');
- const gajiInfo=await catatGaji(pend,now);
+ const gajiInfo=await catatGaji(pend,now,ulang);
+ const resiInfo=await catatResi(pend);
  msg('#cst','Mengurangi stok barang...');
  const stokInfo=await potongStok(S.parts.filter(o=>o.cfg.res));
  renderStokBox();
@@ -1789,7 +1812,7 @@ async function convertAll(){
   if(w)gagal++;
   hasil.push((w?'Gagal. ':'')+judul+': '+el.textContent);
  }
- msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n')+'\nGaji packer: '+gajiInfo+'\nStok: '+stokInfo,gagal>0||/^GAGAL/.test(stokInfo));
+ msg('#cst',`Convert ${pend.length} file selesai. ${langkah.length-gagal} dari ${langkah.length} penyimpanan berhasil.\n`+hasil.join('\n')+'\nGaji packer: '+gajiInfo+'\nStok: '+stokInfo+'\nRiwayat resi: '+resiInfo,gagal>0||/^GAGAL/.test(stokInfo));
  $('#cst').style.whiteSpace='pre-line';
  toast(gagal?`${gagal} penyimpanan gagal, lihat keterangan`:'Semua file sudah tersimpan',4500);
 }

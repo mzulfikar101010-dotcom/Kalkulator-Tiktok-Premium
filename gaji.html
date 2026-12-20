@@ -436,7 +436,7 @@ function rekapCanvas(rows,catatan){
  const rp=n=>(n<0?'-':'')+fmtRp(Math.abs(n));
  const ukur=(t,bobot,px,max)=>{let s=px;m.font=`${bobot} ${s}px ${JF}`;while(s>22&&m.measureText(t).width>max){s-=2;m.font=`${bobot} ${s}px ${JF}`;}return`${bobot} ${s}px ${JF}`;};
  const kat=[['reg','aReg','Reguler','tr'],['bub','aBub','KG Bubble','tb'],['sab','aSab','Sabun','ts'],['don','aDon','Donatello','td']]
-  .filter(([k],i)=>i===0||rows.some(r=>r[k]));
+  .filter(([k],i)=>i===0||rows.some(r=>r.ents.some(e=>e[k])));   /* jenis yang pernah ada (print atau penyesuaian), walau jumlah akhirnya 0 */
  /* hasil print asli saja (jenis Resi) */
  const tarifK={reg:'tr',bub:'tb',sab:'ts',don:'td'};
  const P=rows.map(r=>{const o={amt:0};kat.forEach(([k,a])=>{o[k]=0;o[a]=0;});
@@ -466,7 +466,7 @@ function rekapCanvas(rows,catatan){
  y+=hH;
  rows.forEach((r,ri)=>{
   if(ri%2)kotak(X,y,R-X,rH,'#f3f4f6');
-  const d=parse(r.tgl),diedit=r.ents.some(e=>e.jenis!=='Resi');
+  const d=parse(r.tgl),diedit=r.ents.some(e=>e.jenis!=='Resi'&&(e.reg||e.bub||e.sab||e.don));
   teks(`${HARI[d.getDay()].slice(0,3)}, ${d.getDate()} ${BLN[d.getMonth()]}`,xs[0]+22,y+(diedit?50:60),`700 40px ${JF}`);
   if(diedit)teks('ada penyesuaian',xs[0]+22,y+84,`400 26px ${JF}`,'#b45309');
   const o=P[ri];
