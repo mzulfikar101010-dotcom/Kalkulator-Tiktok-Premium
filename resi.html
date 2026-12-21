@@ -259,8 +259,8 @@ button.p.done::after{color:#b7f0c8}
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
  <div class="setrow"><h4>Tarif gaji packer (per paket)</h4>
-  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun", dan khusus resi Shopee: semua yang namanya tidak ada kata "jajan" (kecuali KG Bubble). Donatello = paket yang namanya ada kata "Donatello".</div>
-  <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"> &nbsp;Donatello Rp <input type="number" id="settd" min="0" style="width:90px;font-size:17px"></div></div>
+  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun", dan khusus resi Shopee: semua yang namanya tidak ada kata "jajan" (kecuali KG Bubble). Donatello/Bolu = paket yang namanya ada kata "Donatello" atau "Bolu Pisang Coklat".</div>
+  <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"> &nbsp;Donatello/Bolu Rp <input type="number" id="settd" min="0" style="width:90px;font-size:17px"></div></div>
  <div class="setrow"><h4>Database</h4>
   <div class="sub" style="margin:0 0 8px" id="setdb"></div>
   <button type="button" id="setdbref">Muat ulang database</button></div>
@@ -550,10 +550,11 @@ function plan(){
  S.files.forEach((f,fi)=>f.pages.forEach((p,pi)=>{
   const pr=prodsOf(p);let name,key,ck,mix=false,prods,love=false;
   if(pr.length>=2){
-   /* resi campuran: tiap pesanan jadi kelompok sendiri (halaman info memuat Order ID-nya),
-      tapi gambar & hapus-produk tetap per kombinasi produk (ck) supaya tidak perlu diisi ulang tiap pesanan */
+   /* resi campuran: resi yang produknya PERSIS sama (semua produk sama dan jumlah tiap produknya sama) jadi satu kelompok.
+      Beda satu produk saja, atau jumlahnya beda, tetap kelompok terpisah. Gambar & hapus-produk per kombinasi produk (ck). */
    mix=true;prods=pr.slice().sort((a,b)=>coll.compare(a.key,b.key));
-   ck='mix:'+prods.map(x=>x.key).join('|');key=ck+'|'+(p.oid||'p'+fi+'.'+pi);name=prods.map(x=>x.name).join(' + ');
+   const qp=new Map();(p.lines||[]).forEach(l=>{const x=lineProd(l);if(x)qp.set(x.key,(qp.get(x.key)||0)+(+l.qty||1));});
+   ck='mix:'+prods.map(x=>x.key).join('|');key=ck+'|q:'+prods.map(x=>qp.get(x.key)||1).join(',');name=prods.map(x=>x.name).join(' + ');
   }else if(pr.length===1){
    name=pr[0].name;key=ck=pr[0].key;prods=[pr[0]];
    if(isLove(name)){love=true;key=LOVE_KEY;prods=[Object.assign({},pr[0],{key:LOVE_KEY,pk:pr[0].key})];}
@@ -1298,7 +1299,7 @@ function sabunLines(o){
  const t=infoTot(o.gs),sr=t.sab.r,sp=t.sab.p,dr=t.don.r,dp=t.don.p;
  if(!(sr>0||sp>0||dr>0||dp>0))return'';
  const jr=t.reg.r+t.bub.r,jp=t.reg.p+t.bub.p;
- return`<span>Jajan ${jp} paket ${jr} resi</span>`+(sp||sr?`<span>Sabun ${sp} paket ${sr} resi</span>`:'')+(dp||dr?`<span>Donatello ${dp} paket ${dr} resi</span>`:'');
+ return`<span>Jajan ${jp} paket ${jr} resi</span>`+(sp||sr?`<span>Sabun ${sp} paket ${sr} resi</span>`:'')+(dp||dr?`<span>Donatello/Bolu ${dp} paket ${dr} resi</span>`:'');
 }
 function cardHtml(o,i){
  return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span>${sabunLines(o)}</div></div>
@@ -1450,15 +1451,16 @@ const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>
 /* ---- Halaman Informasi (satu kali di paling depan tiap packer) ----
    Dihitung per kategori: Reguler, KG Bubble (paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE"),
    Sabun (nama ada "sabun"; khusus resi Shopee juga semua yang namanya tidak ada kata "jajan"),
-   Donatello (nama paket ada "Donatello", didahulukan dari kategori lain). Tiap kategori punya tarif per paket (Pengaturan).
+   Donatello/Bolu (nama paket ada "Donatello" atau "Bolu Pisang Coklat", didahulukan dari kategori lain). Tiap kategori punya tarif per paket (Pengaturan).
    Kategori selain Reguler disembunyikan kalau kosong. */
-const isDonatello=g=>/donatello/i.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
+const RE_DON=/donatello|bolu\s*pisang\s*co?ke?lat/i;   /* Donatello dan Bolu Pisang Coklat: tarif gajinya sama */
+const isDonatello=g=>RE_DON.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
 function infoTot(gs){
  const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
  /* dihitung per resi, karena satu kelompok produk bisa berisi resi TikTok dan Shopee sekaligus.
     Resi campuran dihitung per produk di dalamnya (mis. 1 Donatello + 1 Paket Love = 1 Donatello + 1 Reguler).
     Jumlah resinya masuk ke kategori yang paketnya paling banyak di resi itu. */
- const kat=(n,sp)=>/donatello/i.test(n)?'don':/sabun/i.test(n)?'sab':noteFor([n])?'bub':sp&&!/jajan/i.test(n)?'sab':'reg';   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
+ const kat=(n,sp)=>RE_DON.test(n)?'don':/sabun/i.test(n)?'sab':noteFor([n])?'bub':sp&&!/jajan/i.test(n)?'sab':'reg';   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
  gs.forEach(g=>{
   g.items.forEach(it=>{
    const sp=it.type==='shopee',q=+it.qty||1;
@@ -1486,7 +1488,7 @@ function addInfoPage(out,F,W,H,I){
  pg.drawText(lab,{x:px,y:Y(138),size:ps,font:reg});
  pg.drawText(pn,{x:px+reg.widthOfTextAtSize(lab,ps),y:Y(138),size:ps,font:bold});
  /* blok kategori */
- const defs=[['Reguler','reg',CFG.tarifReg,true],['KG Bubble','bub',CFG.tarifBub,false],['Sabun','sab',CFG.tarifSab,false],['Donatello','don',CFG.tarifDon,false]]
+ const defs=[['Reguler','reg',CFG.tarifReg,true],['KG Bubble','bub',CFG.tarifBub,false],['Sabun','sab',CFG.tarifSab,false],['Donatello/Bolu','don',CFG.tarifDon,false]]
   .filter(([,key,,always])=>always||(T[key]&&(T[key].r>0||T[key].p>0)));
  /* 4 kategori sekaligus dibuat lebih rapat supaya tidak menabrak bagian Catatan */
  const rapat=defs.length>3,st=rapat?150:191,o2=rapat?62:76,ol=rapat?94:114,fc=rapat?50*k:fs;
@@ -1600,7 +1602,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
       u = arah baca (ke bawah di halaman), v = arah atas huruf (ke kanan di halaman).
       Satu kelompok = satu pesanan. Maksimal MIXPP gambar per halaman. */
    const Wl=H,Hl=W,mm=Math.max(14,Hl*.03),aw0=Wl-2*mm,rot=degrees(-90);
-   const oids=[...new Set(g.items.map(i=>i.oid).filter(Boolean))],title='RESI CAMPURAN'+(oids.length?' - '+oids.join(', '):'');
+   const oids=[...new Set(g.items.map(i=>i.oid).filter(Boolean))],title='RESI CAMPURAN'+(oids.length>2?` - ${g.items.length} resi dengan isi sama`:oids.length?' - '+oids.join(', '):'');
    let ts=34*sc0;while(ts>12&&bold.widthOfTextAtSize(title,ts)>aw0)ts-=1;
    const chunks=[];for(let s=0;s<g.prods.length;s+=MIXPP)chunks.push(g.prods.slice(s,s+MIXPP));
    for(const[ci,chunk]of chunks.entries()){
