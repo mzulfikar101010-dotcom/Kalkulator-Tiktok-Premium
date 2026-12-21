@@ -1455,13 +1455,21 @@ const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>
 const isDonatello=g=>/donatello/i.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
 function infoTot(gs){
  const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
- /* dihitung per resi, karena satu kelompok produk bisa berisi resi TikTok dan Shopee sekaligus */
+ /* dihitung per resi, karena satu kelompok produk bisa berisi resi TikTok dan Shopee sekaligus.
+    Resi campuran dihitung per produk di dalamnya (mis. 1 Donatello + 1 Paket Love = 1 Donatello + 1 Reguler).
+    Jumlah resinya masuk ke kategori yang paketnya paling banyak di resi itu. */
+ const kat=(n,sp)=>/donatello/i.test(n)?'don':/sabun/i.test(n)?'sab':noteFor([n])?'bub':sp&&!/jajan/i.test(n)?'sab':'reg';   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
  gs.forEach(g=>{
-  const nm=g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||'');
-  const dasar=isDonatello(g)?'don':isSabun(g)?'sab':null,bub=!dasar&&noteFor(g.mix?g.prods.map(p=>p.name):[g.name]);
   g.items.forEach(it=>{
-   const c=dasar||(bub?'bub':it.type==='shopee'&&!/jajan/i.test(nm)?'sab':'reg');   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
-   t[c].r++;t[c].p+=it.qty||1;
+   const sp=it.type==='shopee',q=+it.qty||1;
+   if(g.mix&&it.lines&&it.lines.length){
+    const per={};let sum=0;
+    it.lines.forEach(l=>{const c=kat(String(l.name||''),sp),n=+l.qty||1;per[c]=(per[c]||0)+n;sum+=n;});
+    let best=null;Object.keys(per).forEach(c=>{if(!best||per[c]>per[best])best=c;});
+    if(sum!==q)per[best]+=q-sum;               /* jumlah paket tetap sama dengan Qty resi */
+    Object.keys(per).forEach(c=>{t[c].p+=per[c];});
+    t[best].r++;
+   }else{const c=kat(String(g.name||''),sp);t[c].r++;t[c].p+=q;}
   });
  });
  return t;
