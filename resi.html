@@ -373,7 +373,9 @@ async function pageImages(page){
    const xs=[],ys=[];
    [[0,0],[1,0],[0,1],[1,1]].forEach(([u,v])=>{xs.push(ctm[0]*u+ctm[2]*v+ctm[4]);ys.push(ctm[1]*u+ctm[3]*v+ctm[5]);});
    const x=Math.min(...xs),y=Math.min(...ys);
-   out.push({x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y});
+   /* rot: gambar digambar miring 90 derajat (halaman resi campuran); 1 = searah jarum jam, -1 = berlawanan */
+   const rot=Math.abs(ctm[1])>Math.abs(ctm[0])?(ctm[1]<0?1:-1):0;
+   out.push({x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y,rot});
   }
  });
  return out;
@@ -387,8 +389,13 @@ async function cropImage(page,bb){
  const c=document.createElement('canvas');c.width=W;c.height=H;
  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
  await page.render({canvasContext:ctx,viewport:vp}).promise;
- const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
- return{bytes:new Uint8Array(await blob.arrayBuffer()),url:URL.createObjectURL(blob),png:false,w:W,h:H,auto:true};
+ let out=c;
+ if(bb.rot){   /* gambar yang tercetak miring diputar balik supaya tegak lagi */
+  out=document.createElement('canvas');out.width=H;out.height=W;
+  const o=out.getContext('2d');o.translate(H/2,W/2);o.rotate(bb.rot>0?-Math.PI/2:Math.PI/2);o.drawImage(c,-W/2,-H/2);
+ }
+ const blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.92));
+ return{bytes:new Uint8Array(await blob.arrayBuffer()),url:URL.createObjectURL(blob),png:false,w:out.width,h:out.height,auto:true};
 }
 /* tiap gambar di kolom "Product image" dicocokkan dengan nama produk di barisnya */
 async function extractPicking(doc,srcId){
@@ -412,6 +419,23 @@ async function extractPicking(doc,srcId){
  }
  return res;
 }
+/* Halaman resi di file hasil convert: isinya [q, resi asli, Q, tambahan aplikasi]. Yang disisakan hanya bagian resi aslinya. */
+async function bersihkanConv(bytes,pns){
+ const{PDFDocument,PDFArray,PDFName,decodePDFRawStream}=PDFLib;
+ const doc=await PDFDocument.load(bytes,{ignoreEncryption:true,updateMetadata:false}),dec=new TextDecoder();
+ const isi=st=>{try{return dec.decode(decodePDFRawStream(st).decode()).trim();}catch(e){return null;}};
+ let n=0;
+ for(const pn of pns){
+  const node=doc.getPage(pn).node,c=node.Contents();
+  if(!(c instanceof PDFArray)||c.size()<4)continue;
+  if(isi(c.lookup(0))!=='q')continue;
+  let q=-1;for(let i=c.size()-2;i>=1;i--){const t=c.get(i),st=c.lookup(i);if(st&&st.contents&&st.contents.length<64&&isi(st)==='Q'){q=i;break;}}
+  if(q<1||q>=c.size()-1)continue;
+  const refs=[];for(let i=0;i<=q;i++)refs.push(c.get(i));
+  node.set(PDFName.of('Contents'),doc.context.obj(refs));n++;
+ }
+ return n?new Uint8Array(await doc.save({useObjectStreams:false})):bytes;
+}
 async function parseFile(f){
  const bytes=new Uint8Array(await f.arrayBuffer());
  const doc=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
@@ -421,7 +445,7 @@ async function parseFile(f){
    const id=++S.uid;
    return{kind:'pick',id,name:f.name,blob:f,pk:f.pk,items:await extractPicking(doc,id)};
   }
-  const pages=[];let dari='',gen=0;
+  const pages=[];let dari='',gen=0,gImgs=[];
   for(let i=1;i<=doc.numPages;i++){
    const p=await doc.getPage(i),tc=(await p.getTextContent()).items;
    /* file HASIL CONVERT (dipindah ke packer lain): halaman buatan aplikasi (info kelompok, resi campuran, daftar pengambilan,
@@ -429,10 +453,15 @@ async function parseFile(f){
    const tx=lineItems(tc).map(x=>x.s).join(' ');
    if(/Packer\s*:/.test(tx)&&/Jumlah\s*(Resi|Paket)/i.test(tx)||/Daftar\s*Pengambilan\s*Barang/i.test(tx)||/^\s*RESI CAMPURAN/.test(tx)||/Total\s*Gaji\s*:/.test(tx)){
     gen++;const m=/Packer\s*:\s*(.+?)(?:\s+-\s+Jumlah|\s+Jumlah|\s{2,}|$)/.exec(tx);if(m&&!dari)dari=m[1].trim();
+    /* gambar produk di halaman info kelompok / resi campuran diambil lagi, dipasang ke kelompok yang resinya menyusul */
+    if(/Packer\s*:/.test(tx)&&/Gambar/i.test(tx)){
+     try{for(const bb of await pageImages(p)){if(bb.w>=40&&bb.h>=40)gImgs.push(await cropImage(p,bb));}}catch(e){console.warn('gambar halaman info',e);}
+    }
     continue;
    }
    const r=info(tc);
    r.pn=i-1;   /* nomor halaman di PDF asli */
+   if(gImgs.length){r.convImgs=gImgs;gImgs=[];}
    const prev=pages[pages.length-1];
    /* halaman lanjutan dengan Order ID sama = sambungan pesanan sebelumnya (mis. 1 pesanan 3 SKU): satukan jadi 1 resi */
    if(prev&&r.cont&&r.oid&&r.oid===prev.oid&&r.lines&&r.lines.length){
@@ -443,12 +472,15 @@ async function parseFile(f){
    pages.push(r);
   }
   if(gen&&!pages.length)return{kind:'ket',name:f.name};   /* file keterangan/informasi saja, tidak ada resinya */
-  let conv=null;
+  let conv=null,bersih=bytes;
   if(gen&&pages.length){
+   /* tulisan yang dulu ditambahkan aplikasi di halaman resi (nama packer lama, footer, print time, tanda Qty) dibuang,
+      supaya waktu dicetak ulang tidak bertumpuk dengan nama packer baru */
+   try{bersih=await bersihkanConv(bytes,pages.flatMap(pg=>[pg.pn,...(pg.extra||[]).map(x=>x.pn)]));}catch(e){console.warn('bersihkan file convert',e);}
    const fm=/^(.+?)_(\d{2})-(\d{2})-(\d{4})_/.exec(f.name.replace(/^.*[\\/]/,''));
    conv={dari:dari||(fm?fm[1].replace(/_/g,' '):''),tgl:fm?`${fm[4]}-${fm[3]}-${fm[2]}`:'',gen};
   }
-  return{kind:'resi',id:++S.uid,name:f.name,blob:f,pk:f.pk,bytes,pages,conv};
+  return{kind:'resi',id:++S.uid,name:f.name,blob:f,pk:f.pk,bytes:bersih,pages,conv};
  }finally{doc.destroy();}
 }
 function rebuildPicks(){S.pickMap=new Map();S.pickFiles.forEach(pf=>pf.items.forEach(it=>S.pickMap.set(it.simp,it.img)));}
@@ -521,8 +553,19 @@ async function loadV(){
 }
 
 /* pasang gambar picking list ke produk yang cocok namanya (gambar yang kamu pilih sendiri tidak ditimpa) */
+/* gambar yang diambil dari file hasil convert (pindah packer): kunci gambar sama seperti di plan() */
+function convImgMap(){
+ const m=new Map();
+ S.files.forEach(f=>f.conv&&f.pages.forEach(p=>{
+  const im=p.convImgs;if(!im||!im.length)return;
+  const pr=prodsOf(p);
+  if(pr.length>=2){const ps=pr.slice().sort((a,b)=>coll.compare(a.key,b.key)),ck='mix:'+ps.map(x=>x.key).join('|');ps.forEach((x,i)=>{if(im[i]&&!m.has(ck+'#'+x.key))m.set(ck+'#'+x.key,im[i]);});}
+  else if(pr.length===1){const k=isLove(pr[0].name)?LOVE_KEY:pr[0].key;if(!m.has(k))m.set(k,im.slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0]);}
+ }));
+ return m;
+}
 function applyPicks(items){
- const changed=new Set();
+ const changed=new Set(),CI=convImgMap();
  /* satu produk: key = kunci gambarnya (produk tunggal: nama produk; resi campuran: kombinasi#produk) */
  const fill=(key,pr)=>{
   if(S.noAuto.has(key))return;
@@ -534,7 +577,7 @@ function applyPicks(items){
    else if(cur&&cur.srcId==='var'){delete S.imgs[key];changed.add(key);}
    return;
   }
-  const pk=S.pickMap.get(simp(pr.pk||pr.key));
+  const pk=CI.get(key)||S.pickMap.get(simp(pr.pk||pr.key));
   if(pk&&cur!==pk){S.imgs[key]=pk;changed.add(key);}
  };
  const lv=new Set();
@@ -1343,6 +1386,8 @@ const idAsal=f=>'r_'+hashStr(f.pages.map(p=>String(p.oid||'')+'|'+String(p.resi|
 async function pindahGaji(){
  const lama=(await rpcAman('gajiList')).entries||[],nm=x=>String(x||'').trim().replace(/\s+/g,' ').toLowerCase(),hapus=[],cat=[],tanya=[];
  for(const f of S.files){
+  if(f.gajiPindah)continue;   /* sudah dipindah di Convert sebelumnya (mis. file yang dibagi dikonvert bertahap) */
+  f.gajiPindah=true;
   const base=idAsal(f),hit=lama.filter(e=>e.id===base||String(e.id).startsWith(base+'_u'));
   if(hit.length){hit.forEach(e=>hapus.push(e.id));cat.push(`gaji ${f.conv.dari} (${hit.reduce((a,e)=>a+e.reg+e.bub+e.sab+(e.don||0),0)} paket) dihapus`);
    const tg=hit[0].tgl,adj=lama.filter(e=>e.jenis!=='Resi'&&e.tgl===tg&&nm(e.packer)===nm(f.conv.dari)&&(e.reg||e.bub||e.sab||e.don));
@@ -1848,7 +1893,8 @@ async function convertAll(){
  for(const k of['zip','info','infopg','overall'])await dirReady(k,true);
  if(campurPindah()){msg('#cst','File hasil convert tidak boleh dicampur dengan resi mentah. Hapus salah satunya dulu.',1);return;}
  const pindah=pindahMode();
- if(pindah&&!confirm(`PINDAH PACKER\n\n${S.files.map(f=>`${f.conv.dari}: ${f.pages.length} resi (${tglIndo(f.conv.tgl)})`).join('\n')}\n\nDipindah ke: ${[...new Set(parts.map(o=>o.cfg.packer.trim()))].join(', ')}\n\nGaji packer lama untuk file ini dihapus dan dicatat ke packer baru dengan tanggal yang sama. Lanjutkan?`))return;
+ const tglBeda=new Set(S.files.map(f=>f.conv.tgl)).size>1;
+ if(pindah&&!confirm(`PINDAH PACKER\n\n${S.files.map(f=>`${f.conv.dari}: ${f.pages.length} resi (${tglIndo(f.conv.tgl)})`).join('\n')}`+(tglBeda?`\n\nPERHATIAN: tanggal file berbeda, semua gaji baru dicatat di ${tglIndo(S.files[0].conv.tgl)}. Sebaiknya pindahkan file dengan tanggal berbeda satu per satu.`:'')+`\n\nDipindah ke: ${[...new Set(parts.map(o=>o.cfg.packer.trim()))].join(', ')}\n\nGaji packer lama untuk file ini dihapus dan dicatat ke packer baru dengan tanggal yang sama. Lanjutkan?`))return;
  const tg=hitungTertinggal();
  if(tg.sisa||tg.hapus||tg.dob){
   const why=[tg.sisa?`• ${tg.sisa} resi belum dibagi ke file mana pun (Tentukan sendiri)`:'',tg.hapus?`• ${tg.hapus} resi dari produk yang kamu hapus dari cetakan`:'',tg.dob?`• ${tg.dob} resi dobel yang dibuang`:''].filter(Boolean).join('\n');
