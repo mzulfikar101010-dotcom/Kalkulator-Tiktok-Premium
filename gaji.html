@@ -50,6 +50,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .rd{position:relative;border:0;background:none;height:34px;padding:0;font:500 13.5px var(--font);color:var(--ink);border-radius:0}
 .rd:hover:enabled{background:var(--line-2)}
 .rd.out{color:#a4a9af}
+.rd.fut{color:#1a56db}
 .rd:disabled{background:#f4f5f6;color:#b8bcc2;cursor:default}
 .rd.in,.rd.in:hover:enabled{background:var(--acc-soft)}
 .rd.end,.rd.end:hover:enabled{background:var(--acc);color:#fff;border-radius:6px}
@@ -681,10 +682,11 @@ const IC={
  wa:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/><path d="M9.2 9.3c.3 2.3 2.2 4.2 4.5 4.5l1-1.1 1.7.9c-.3 1.2-1.4 1.8-2.7 1.5-3-.7-5.1-2.8-5.8-5.8-.3-1.3.3-2.4 1.5-2.7l.9 1.7z"/></svg>',
  pencil:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/></svg>'
 };
-const PRE=[['today','Hari ini'],['yday','Kemarin'],['7','7 hari'],['month','Bulan ini'],['all','Semua']];
+const PRE=[['today','Hari ini'],['tom','Besok'],['yday','Kemarin'],['7','7 hari'],['month','Bulan ini'],['all','Semua']];
 function applyPre(p){
  const t=today();
  if(p==='today'){F.from=F.to=t;}
+ else if(p==='tom'){F.from=F.to=addDays(t,1);}   /* paket yang dipindah "dipacking besok" */
  else if(p==='yday'){F.from=F.to=addDays(t,-1);}
  else if(p==='7'){F.from=addDays(t,-6);F.to=t;}
  else if(p==='month'){F.from=t.slice(0,8)+'01';F.to=t;}
@@ -1005,7 +1007,7 @@ function monthHtml(y,m,kiri,kanan){
  let h=`<div class="rm"><div class="rh">${kiri?nav(-12,'«','Tahun sebelumnya')+nav(-1,'‹','Bulan sebelumnya'):'<span></span><span></span>'}<span>${pad(M+1)} / ${Y}</span>${kanan?nav(1,'›','Bulan berikutnya')+nav(12,'»','Tahun berikutnya'):'<span></span><span></span>'}</div><div class="rg">${['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x=>`<small>${x}</small>`).join('')}`;
  for(let i=0;i<42;i++){
   const d=addDays(start,i),out=+d.slice(5,7)!==M+1;
-  h+=`<button type="button" class="rd${out?' out':''}${d===t?' today':''}" data-d="${d}" aria-label="${dlong(d)}"${d>t?' disabled':''}>${d.slice(8)}</button>`;
+  h+=`<button type="button" class="rd${out?' out':''}${d===t?' today':''}${d>t?' fut':''}" data-d="${d}" aria-label="${dlong(d)}">${d.slice(8)}</button>`;
  }
  return h+'</div></div>';
 }
