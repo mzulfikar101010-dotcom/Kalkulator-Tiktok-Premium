@@ -1893,7 +1893,7 @@ async function convertAll(){
  for(const k of['zip','info','infopg','overall'])await dirReady(k,true);
  if(campurPindah()){msg('#cst','File hasil convert tidak boleh dicampur dengan resi mentah. Hapus salah satunya dulu.',1);return;}
  const pindah=pindahMode();
- const tglBeda=new Set(S.files.map(f=>f.conv.tgl)).size>1;
+ const tglBeda=pindah&&new Set(S.files.map(f=>f.conv.tgl)).size>1;
  if(pindah&&!confirm(`PINDAH PACKER\n\n${S.files.map(f=>`${f.conv.dari}: ${f.pages.length} resi (${tglIndo(f.conv.tgl)})`).join('\n')}`+(tglBeda?`\n\nPERHATIAN: tanggal file berbeda, semua gaji baru dicatat di ${tglIndo(S.files[0].conv.tgl)}. Sebaiknya pindahkan file dengan tanggal berbeda satu per satu.`:'')+`\n\nDipindah ke: ${[...new Set(parts.map(o=>o.cfg.packer.trim()))].join(', ')}\n\nGaji packer lama untuk file ini dihapus dan dicatat ke packer baru dengan tanggal yang sama. Lanjutkan?`))return;
  const tg=hitungTertinggal();
  if(tg.sisa||tg.hapus||tg.dob){
