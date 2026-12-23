@@ -9,6 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>/* perangkat petugas scan (tanpa kunci admin) langsung ke menu Cari Resi */try{if(!JSON.parse(localStorage.getItem('pj-kunci')||'""')&&JSON.parse(localStorage.getItem('pj-scan')||'""'))location.replace('cari.html');}catch(e){}</script>
 <link rel="stylesheet" href="tema.css">
 <style>
 *,*::before,*::after{box-sizing:border-box}
@@ -176,7 +177,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 <header class="appbar">
  <div class="appbar-in">
   <a class="brand" href="index.html"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><span>Paket Jajan</span></a>
-  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html">Print Resi</a><a href="cek.html">Cek Orderan</a><a href="gaji.html" class="on" aria-current="page">Gaji</a></nav>
+  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html">Print Resi</a><a href="cek.html">Cek Orderan</a><a href="cari.html">Cari Resi</a><a href="gaji.html" class="on" aria-current="page">Gaji</a></nav>
   <div class="grp">
    <button class="dbpill" id="sync" type="button" data-s="" title="Status penyimpanan ke Google Sheets"><i></i><span id="synctxt">Memuat…</span></button>
    <button class="ibtn" id="tarifbtn" type="button" title="Tarif per paket" aria-label="Tarif per paket"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.4-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.7-2.5 1.8 0 2.7 5 1.2 5 4 0 1.1-1.1 1.9-2.5 1.9-1.2 0-2.2-.5-2.6-1.4M12 6.5V8m0 8v1.5"/></svg></button>
@@ -248,7 +249,7 @@ const F=Object.assign({pre:'7',from:'',to:'',packer:''},LSG('gj-filter',{}));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function effective(){
  const m=new Map(ENT.map(e=>[e.id,e]));
- PEND.forEach(op=>{if(op.t==='s')op.entries.forEach(e=>{if(!(op.lewati&&m.has(e.id)))m.set(e.id,normE(e));});else op.ids.forEach(id=>m.delete(id));});
+ PEND.forEach(op=>{if(op.t==='s')op.entries.forEach(e=>{if(!(op.lewati&&m.has(e.id)))m.set(e.id,normE(e));});else if(op.ids)op.ids.forEach(id=>m.delete(id));});   /* t: s simpan, h hapus, b batal penyesuaian resi, n ganti nama di Data Resi */
  return [...m.values()];
 }
 
@@ -652,6 +653,19 @@ async function flush(){
    while(PEND.length){
     const op=PEND[0];
     if(op.t==='s'){for(let i=0;i<op.entries.length;i+=100)await rpcAman('gajiSimpan',{entries:op.entries.slice(i,i+100),lewatiAda:!!op.lewati});}
+    else if(op.t==='b'){
+     /* transfer/pending dari menu Cari Resi: dibatalkan di server sekaligus, jadi nama packer / tanggal di sheet Data Resi ikut kembali */
+     try{await rpcAman('resiBatal',{grup:op.grup});}
+     catch(e){
+      if(e.kode==='TIDAKADA'||/tidak dikenal/i.test(e.message||'')){for(let i=0;i<op.ids.length;i+=100)await rpcAman('gajiHapus',{ids:op.ids.slice(i,i+100)});}
+      else if(/dipindah lagi/i.test(e.message||'')){PEND.shift();LSS('gj-pend',PEND);toast('Tidak jadi dibatalkan: '+e.message,7000);continue;}
+      else throw e;
+     }
+    }
+    else if(op.t==='n'){
+     try{await rpcAman('resiGantiNama',{lama:op.lama,baru:op.baru,tgl:op.tgl||''});}
+     catch(e){if(!/tidak dikenal/i.test(e.message||''))throw e;}   /* Kode.gs lama: lewati */
+    }
     else {for(let i=0;i<op.ids.length;i+=100)await rpcAman('gajiHapus',{ids:op.ids.slice(i,i+100)});}
     PEND.shift();LSS('gj-pend',PEND);drawSync();
    }
@@ -665,7 +679,15 @@ async function flush(){
 }
 const normE=x=>({id:String(x.id),tgl:tglNorm(x.tgl)||String(x.tgl),packer:String(x.packer).trim().replace(/\s+/g,' '),reg:+x.reg||0,bub:+x.bub||0,sab:+x.sab||0,don:+x.don||0,tr:+x.tr||0,tb:+x.tb||0,ts:+x.ts||0,td:+x.td||0,jenis:String(x.jenis||'Manual'),lawan:String(x.jenis)==='Besok'?(tglNorm(x.lawan)||String(x.lawan||'')):String(x.lawan||''),cat:String(x.cat||''),grup:String(x.grup||''),ubah:+x.ubah||0});
 function commit(ents){ents.forEach(e=>{e.ubah=Date.now();});PEND.push({t:'s',entries:ents});LSS('gj-pend',PEND);render();flush();}
-function hapusIds(ids){PEND.push({t:'h',ids});LSS('gj-pend',PEND);render();flush();}
+function hapusIds(ids){
+ /* catatan hasil transfer/pending dari menu Cari Resi dibatalkan per grup lewat server (Data Resi ikut kembali), sisanya dihapus biasa */
+ const all=effective(),byId=new Map(all.map(e=>[e.id,e])),grups=new Set(),biasa=[];
+ ids.forEach(id=>{const e=byId.get(id);if(e&&dariResi(e))grups.add(e.grup);else biasa.push(id);});
+ grups.forEach(g=>PEND.push({t:'b',grup:g,ids:all.filter(e=>e.grup===g).map(e=>e.id)}));
+ if(biasa.length)PEND.push({t:'h',ids:biasa});
+ LSS('gj-pend',PEND);render();flush();
+}
+const dariResi=e=>(e.jenis==='Bantu'||e.jenis==='Besok')&&!!e.grup&&/^(Transfer|Pending) resi/.test(e.cat||'');
 
 /* ================= Tampilan ================= */
 const IC={
@@ -888,7 +910,7 @@ function renamePacker(lama,baru,tgl){
   localStorage.setItem('gj-cat',JSON.stringify(n));}catch(e){}
  try{tgl?PkHist.add([baru]):PkHist.rename(lama,baru);}catch(e){}
  if(!tgl&&nmk(F.packer)===nmk(lama)){F.packer=baru;LSS('gj-filter',F);}
- PEND.push({t:'s',entries:ubah});LSS('gj-pend',PEND);render();flush();
+ PEND.push({t:'s',entries:ubah},{t:'n',lama,baru,tgl:tgl||''});LSS('gj-pend',PEND);render();flush();   /* nama di sheet Data Resi ikut diganti */
  closeOv();toast(`${lama} diganti jadi ${baru}${tgl?' (hanya '+dshort(tgl)+')':''}`);
  return '';
 }
@@ -973,7 +995,8 @@ document.addEventListener('click',e=>{
   const ids=isEdit&&en.grup?effective().filter(x=>x.grup===en.grup).map(x=>x.id):[en.id];
   const hasEdits=!isEdit&&r&&r.ents.some(x=>x.id!==en.id&&(x.jenis==='Bantu'||x.jenis==='Besok'||x.jenis==='Koreksi'));
   const msg=isEdit?'Batalkan perubahan ini? Jumlah di kedua packer kembali seperti semula.':'Hapus catatan ini dari gaji? Tidak bisa dikembalikan.'+(hasEdits?'\n\nPERHATIAN: baris ini punya perubahan (bantu/besok/koreksi). Kalau catatan resi dihapus, perubahannya tetap ada dan total bisa jadi minus. Batalkan perubahannya dulu kalau perlu.':'');
-  if(!confirm(msg))return;
+  const viaResi=isEdit&&dariResi(en);
+  if(!confirm(viaResi?(en.jenis==='Bantu'?'Batalkan transfer resi ini? Gaji kembali seperti semula dan nama packer resinya di sheet Data Resi juga dikembalikan.':'Batalkan pending resi ini? Gaji kembali ke tanggal semula dan tanggal resinya di sheet Data Resi juga dikembalikan.'):msg))return;
   hapusIds(ids);toast(isEdit?'Perubahan dibatalkan':'Catatan dihapus');
   if(rowByKey(E.key))drawEdit();else closeOv();
  }
@@ -1064,7 +1087,7 @@ $('#lkform').addEventListener('submit',async ev=>{
  $('#lkbtn').disabled=true;$('#lkerr').textContent='';
  const old=CONN.kunci;CONN.kunci=k;
  try{await rpc('gajiList');LSS('pj-kunci',k);hideLock();flush();}
- catch(err){CONN.kunci=old;$('#lkerr').textContent=err.message;}
+ catch(err){CONN.kunci=old;if(err&&err.kode==='PETUGAS'){try{localStorage.setItem('pj-scan',JSON.stringify(k));}catch(_){}location.href='cari.html';return;}$('#lkerr').textContent=err.message;}
  $('#lkbtn').disabled=false;
 });
 
