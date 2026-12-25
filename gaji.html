@@ -15,6 +15,11 @@
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0}
 main{max-width:1040px;margin:0 auto;padding:18px 14px 80px}
+.gjmode{display:flex;justify-content:center;padding:14px 14px 0}
+.gjmode .seg{max-width:100%;flex-wrap:wrap;justify-content:center}
+#gjframe{max-width:1068px;margin:0 auto}
+#gjframe iframe{display:block;width:100%;border:0;background:transparent}
+@media(max-width:520px){.gjmode .seg button{padding:7px 11px;font-size:13px}}
 button{font-family:var(--font);cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 35%,transparent);outline-offset:2px}
 input[type=text],input[type=password],input[type=number],input[type=date],select{width:100%;font:400 15px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
@@ -185,7 +190,14 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
   </div>
  </div>
 </header>
-<main>
+<div class="gjmode"><div class="seg" role="tablist" id="gjtabs">
+ <button type="button" data-gt="gaji" aria-pressed="true">Gaji packer</button>
+ <button type="button" data-gt="sesuai" aria-pressed="false">Penyesuaian resi</button>
+ <button type="button" data-gt="riwayat" aria-pressed="false">Riwayat</button>
+ <button type="button" data-gt="atur" aria-pressed="false">Petugas scan</button>
+</div></div>
+<div id="gjframe" hidden><iframe id="gjif" title="Penyesuaian resi" src="about:blank"></iframe></div>
+<main id="gjmain">
  <div class="tiles" id="tiles"></div>
  <div class="bar">
   <div class="chips" id="chips"></div>
@@ -1098,6 +1110,28 @@ if(!CONN.kunci)showLock('');else flush();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CONN.kunci&&!flushing)flush();});
 window.addEventListener('online',()=>{if(CONN.kunci)flush();});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- Tab: Gaji packer / Penyesuaian resi / Riwayat / Petugas scan ----------
+   Tiga tab terakhir memakai halaman Cari Resi dalam mode tertanam (cari.html?embed=1), jadi fiturnya sama persis
+   dengan yang dipakai petugas scan. Setelah ada transfer / pending / pembatalan, data gaji dimuat ulang. */
+let gjUbah=false;
+function gjTinggi(){const fr=$('#gjframe');if(fr.hidden)return;const t=fr.getBoundingClientRect().top;$('#gjif').style.height=Math.max(420,innerHeight-t)+'px';}
+function gjTab(t,simpan){
+ if(!['gaji','sesuai','riwayat','atur'].includes(t))t='gaji';
+ document.querySelectorAll('#gjtabs [data-gt]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gt===t)));
+ const g=t==='gaji';$('#gjmain').hidden=!g;$('#gjframe').hidden=g;
+ if(simpan!==false)LSS('gj-tab',t);
+ if(g){if(gjUbah){gjUbah=false;flush();}return;}
+ const fr=$('#gjif');
+ if(!CONN.kunci){gjTab('gaji',false);return;}
+ if(!fr.dataset.on){fr.dataset.on='1';fr.src='cari.html?embed=1&tab='+t;}
+ else try{fr.contentWindow.postMessage({pjTab:t},'*');}catch(e){}
+ requestAnimationFrame(gjTinggi);
+}
+document.querySelectorAll('#gjtabs [data-gt]').forEach(b=>b.onclick=()=>gjTab(b.dataset.gt));
+addEventListener('resize',gjTinggi);
+addEventListener('message',e=>{const d=e.data||{};if(d.pjGaji==='ubah')gjUbah=true;if(d.pjGaji==='kunci'){const fr=$('#gjif');fr.src='about:blank';delete fr.dataset.on;gjTab('gaji');toast('Buka kunci dulu, lalu buka tab ini lagi.');}});
+gjTab((location.hash||'').slice(1)||LSG('gj-tab','gaji'),false);
 </script>
 </body>
 </html>

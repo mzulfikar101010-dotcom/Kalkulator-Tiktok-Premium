@@ -147,6 +147,12 @@ table.t .nw{white-space:nowrap}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .who{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--font);color:var(--mute);background:var(--line-2);border-radius:999px;padding:6px 12px;white-space:nowrap}
 body.petugas .tabs-nav{display:none}
+/* tertanam di halaman Gaji (admin): tanpa header dan tanpa tab */
+body.embed .appbar,body.embed .modebar{display:none!important}
+body.embed main{padding:14px 14px 40px}
+body.embed{background:transparent}
+.adminnote{text-align:center;color:var(--mute);font-size:13.5px;margin:-4px 0 14px}
+.adminnote a{color:var(--acc);font-weight:600}
 body.petugas .adm{display:none!important}
 .pk{display:inline-block;font-weight:700}
 @media(max-width:520px){.seg button{padding:7px 11px;font-size:13px}.opt{grid-template-columns:1fr}.rk .big b{font-size:18px}}
@@ -170,12 +176,12 @@ body.petugas .adm{display:none!important}
 </header>
 
 <main id="appmain">
- <div class="modebar"><div class="seg" role="tablist">
+ <div class="modebar" id="modebar"><div class="seg" role="tablist">
   <button type="button" data-tab="cari" aria-pressed="true">Cari resi</button>
   <button type="button" data-tab="sesuai" aria-pressed="false">Penyesuaian</button>
   <button type="button" data-tab="riwayat" aria-pressed="false">Riwayat</button>
-  <button type="button" data-tab="atur" aria-pressed="false" class="adm">Pengaturan</button>
  </div></div>
+ <p class="adminnote" id="adminnote" hidden>Penyesuaian resi (transfer / pending), riwayat, dan PIN petugas scan ada di menu <a href="gaji.html#sesuai">Gaji</a>.</p>
 
  <!-- ================= CARI ================= -->
  <div data-pane="cari">
@@ -349,6 +355,11 @@ function toast(t,ms){const el=$('#toast');el.textContent=t;el.classList.add('sho
 function msg(sel,t,cls){const el=$(sel);if(!el)return;el.textContent=t||'';el.className='msg'+(cls?' '+cls:'');}
 
 /* ================= Koneksi ================= */
+/* embed=1: dibuka di dalam halaman Gaji (admin). Tanpa embed: admin hanya Cari resi, petugas Cari resi + Penyesuaian + Riwayat. */
+const QS=new URLSearchParams(location.search),EMBED=QS.get('embed')==='1';
+if(EMBED)document.body.classList.add('embed');
+const keInduk=m=>{if(EMBED)try{parent.postMessage(m,'*');}catch(e){}};
+addEventListener('message',e=>{const d=e.data||{};if(EMBED&&d.pjTab)pilihTab(d.pjTab);});
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyCpjgghDCIyRLge3o-Jx3HhdUVkG68ANhFo4lu-zBeEoEXHkWXtbou8yLV-nv3lnP6yQ/exec';
 const LSG=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
 const LSS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
@@ -376,11 +387,18 @@ function pasangPeran(){
  document.body.classList.toggle('petugas',pt);
  const w=$('#who');w.hidden=!CONN.peran;w.textContent=pt?'Petugas: '+(CONN.nama||'scan'):'Admin';
  $('#lockbtn').title=pt?'Keluar':'Kunci aplikasi';
- if(pt&&$('[data-tab="atur"]').getAttribute('aria-pressed')==='true')pilihTab('cari');
+ /* admin di menu Cari Resi (bukan dari Gaji): hanya pencarian */
+ const adminLepas=CONN.peran==='admin'&&!EMBED;
+ $('#modebar').hidden=adminLepas;$('#adminnote').hidden=!adminLepas;
+ const cur=($$('[data-tab]').find(b=>b.getAttribute('aria-pressed')==='true')||{}).dataset;
+ if(adminLepas&&cur&&cur.tab!=='cari')pilihTab('cari');
+ if(pt&&!$('[data-pane="atur"]').hidden)pilihTab('cari');
 }
 function keluar(m){
  if(CONN.peran==='petugas')LSD('pj-scan');else['pj-kunci','pj-items','pj-paketdb'].forEach(LSD);
- CONN.kunci='';CONN.peran='';pasangPeran();showLock(m);
+ CONN.kunci='';CONN.peran='';pasangPeran();
+ if(EMBED){keInduk({pjGaji:'kunci'});return;}
+ showLock(m);
 }
 function showLock(m){$('#lkov').hidden=false;$('#appmain').inert=true;$('#lkerr').textContent=m||'';$('#lkin').value='';setTimeout(()=>$('#lkin').focus(),60);}
 function hideLock(){$('#lkov').hidden=true;$('#appmain').inert=false;}
@@ -403,9 +421,11 @@ $('#lockbtn').onclick=()=>{
 
 /* ================= Tab ================= */
 function pilihTab(t){
+ if(CONN.peran==='admin'&&!EMBED)t='cari';
+ if(CONN.peran==='petugas'&&t==='atur')t='cari';
  $$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===t)));
  $$('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==t);
- LSS('cr-tab',t);
+ if(!EMBED)LSS('cr-tab',t);
  if(t==='riwayat')muatLog();
  if(t==='atur')muatAtur();
  if(t==='sesuai')siapSesuai();
@@ -998,7 +1018,8 @@ async function simpanSesuai(){
  if(!SES.id){SES.id=idBaru();simpanSes();}
  try{
   const r=await rpcAman('resiSesuai',{id:SES.id,mode:SES.jenis,ke:SES.ke,tglKe:SES.tglKe,resi:SES.items.map(i=>i.x.r),ket:$('#dket').value.trim(),tarif:TARIF});
-  const tgls=new Set(SES.items.map(i=>i.x.t));if(SES.tglKe)tgls.add(SES.tglKe);tgls.forEach(t=>HARI.delete(t));
+  keInduk({pjGaji:'ubah'});
+ const tgls=new Set(SES.items.map(i=>i.x.t));if(SES.tglKe)tgls.add(SES.tglKe);tgls.forEach(t=>HARI.delete(t));
   const jen=SES.jenis,ke=SES.ke,tglKe=SES.tglKe;
   SES.items=[];SES.id='';simpanSes();renderSes();
   tampilHasil(r,jen,ke,tglKe);
@@ -1057,7 +1078,7 @@ $('#lglist').addEventListener('click',async e=>{
  b.disabled=true;
  try{
   const r=await rpcAman('resiBatal',{sesi:b.dataset.lbatal});
-  HARI.clear();
+  HARI.clear();keInduk({pjGaji:'ubah'});
   toast(`${r.kembali} resi dikembalikan`+(r.beda&&r.beda.length?`, ${r.beda.length} tidak (sudah dipindah lagi)`:''),4000);
   muatLog();
  }catch(err){b.disabled=false;toast(err.message,4000);}
@@ -1087,14 +1108,13 @@ $('#aoff').onclick=async()=>{
 /* ================= Mulai ================= */
 function mulai(){
  renderXB();
- const t=LSG('cr-tab','cari');
- pilihTab(CONN.peran!=='admin'&&t==='atur'?'cari':t);
+ pilihTab(EMBED?(QS.get('tab')||'sesuai'):LSG('cr-tab','cari'));
  /* cek peran ke server (misalnya PIN sudah diganti admin) */
  rpc('resiPeran').then(r=>{CONN.peran=r.peran;CONN.nama=r.nama||'';LSS('cr-nama',CONN.nama);pasangPeran();}).catch(e=>{if(e.kode==='KUNCI'||e.kode==='PETUGAS')keluar(CONN.peran==='petugas'?'PIN petugas tidak berlaku lagi.':'Kunci tidak berlaku lagi.');});
 }
 pasangPeran();
 Scanner.tick();
-if(!CONN.kunci)showLock('');else mulai();
+if(!CONN.kunci){if(EMBED)keInduk({pjGaji:'kunci'});else showLock('');}else mulai();
 if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body>
