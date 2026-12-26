@@ -140,6 +140,14 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .pkr>div{display:flex;flex-direction:column}.pkr small{color:var(--mute);font-size:12.5px}
 #pkmgr{border:1px solid var(--line);border-radius:10px;width:40px;height:40px}
 .sc{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:400 14px/1.5 var(--font);resize:vertical}
+.tagP{flex:none;display:inline-flex;align-items:center;gap:3px;font:600 11px var(--font);padding:2px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok)}
+.tagK{flex:none;display:inline-flex;align-items:center;font:600 11px var(--font);padding:2px 8px;border-radius:999px;background:#fce8e6;color:#c5221f}
+.payinfo{padding:9px 16px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line-2);display:flex;gap:6px 16px;flex-wrap:wrap}
+.payinfo b{color:var(--ink);font-weight:600}.payinfo .due{color:#c5221f}.payinfo .lunas{color:var(--ok)}
+.paybox{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--line);border-radius:14px;padding:12px 14px;margin:4px 0 12px;cursor:pointer;background:#fff}
+.paybox.on{border-color:var(--ok);background:var(--ok-bg)}
+.paybox input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--ok);cursor:pointer}
+.paybox b{display:block;font-size:15px}.paybox small{display:block;color:var(--mute);font-size:13px;margin-top:3px;line-height:1.45}
 .slip{display:block;width:100%;min-height:80px;border:1px solid var(--line);border-radius:8px;margin:8px 0 16px}
 .sbar{position:sticky;bottom:-22px;margin-bottom:-22px;background:#fff;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 0 22px}
 .pv{margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -256,6 +264,8 @@ async function rpcAman(aksi,data){
    Tabel selalu dihitung dari catatan: jumlah resi + semua edit (+/-) = jumlah akhir. */
 let ENT=LSG('gj-cache',[]);if(!Array.isArray(ENT))ENT=[];
 let PEND=LSG('gj-pend',[]);if(!Array.isArray(PEND))PEND=[];
+/* pembayaran gaji (sheet "Pembayaran Gaji"): [{id,w,packer,total,rin:{tgl:nominal},cat}] */
+let BAYAR=LSG('gj-bayar',[]);if(!Array.isArray(BAYAR))BAYAR=[];
 let SYNC={state:'',err:''};
 const F=Object.assign({pre:'7',from:'',to:'',packer:''},LSG('gj-filter',{}));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -582,12 +592,53 @@ function rekapCanvas(rows,catatan){
  ops.forEach(f=>f(c));
  return cv;
 }
+/* Centang "Sudah dibayar" di rekap gaji: semua hari di slip ini tercatat dibayar (yang dibayar hanya sisa/selisihnya).
+   Hilangkan centang = batalkan pembayaran yang mencakup hari-hari ini. */
+function pasangBayar(rows){
+ const box=$('#rkpaybox'),cb=$('#rkpay'),tx=$('#rkpayt');if(!box)return;
+ const nama=rows[0].nama;
+ const hitung=()=>{
+  const pm=petaBayar(),due=rows.map(r=>({r,s:sisaBayar(r,pm)})).filter(x=>Math.abs(x.s)>=1);
+  const ids=[...new Set(rows.flatMap(r=>(stBayar(r,pm)||{ids:[]}).ids))];
+  return{pm,due,ids,sum:due.reduce((a,x)=>a+x.s,0)};
+ };
+ const gambar=()=>{
+  const h=hitung(),tb=terakhirBayar(nama);
+  const lunas=!h.due.length&&h.ids.length;
+  cb.checked=!!lunas;box.classList.toggle('on',!!lunas);
+  const rng=xs=>xs.length>3?`${dshort(xs[0].r.tgl)} – ${dshort(xs[xs.length-1].r.tgl)}`:xs.map(x=>dshort(x.r.tgl)).join(', ');
+  if(lunas)tx.innerHTML=`<b>Sudah dibayar</b><small>Semua ${rows.length} hari di slip ini sudah ditransfer${tb?` · terakhir dibayar ${jamPendek(tb.w)}`:''}. Hilangkan centang untuk membatalkan.</small>`;
+  else{
+   const kb=h.due.filter(x=>stBayar(x.r,h.pm));
+   tx.innerHTML=`<b>Sudah dibayar (sudah ditransfer)</b><small>Centang kalau sudah transfer <b>${fmtRp(h.sum)}</b> untuk ${h.due.length} hari (${rng(h.due)}).${kb.length?` Termasuk selisih ${kb.length} hari yang berubah setelah dibayar.`:''}${h.due.length<rows.length?` ${rows.length-h.due.length} hari lain sudah dibayar sebelumnya.`:''}${tb?`<br>Terakhir dibayar: ${jamPendek(tb.w)}, gaji s/d ${dshort(tb.sd)}.`:''}</small>`;
+  }
+ };
+ cb.onchange=()=>{
+  const h=hitung();
+  if(cb.checked){
+   if(!h.due.length){gambar();return;}
+   if(!confirm(`Tandai sudah dibayar?\n\n${nama}: ${fmtRp(h.sum)}\n${h.due.length} hari: ${h.due.map(x=>dshort(x.r.tgl)+' '+fmtRp(x.s)).join(', ')}`)){cb.checked=false;return;}
+   const rin={};h.due.forEach(x=>{rin[x.r.tgl]=x.s;});
+   PEND.push({t:'p',bayar:{id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),w:Date.now(),packer:nama,total:h.sum,rin,cat:''}});
+   LSS('gj-pend',PEND);render();flush();toast(`${nama} tercatat sudah dibayar ${fmtRp(h.sum)}`);
+  }else{
+   const bs=bayarEff().filter(b=>h.ids.includes(b.id));
+   const luar=bs.some(b=>Object.keys(b.rin||{}).some(t=>!rows.some(r=>r.tgl===t)));
+   if(!bs.length||!confirm(`Batalkan tanda sudah dibayar?\n\n${bs.map(b=>`${jamPendek(b.w)}: ${fmtRp(b.total)} (${Object.keys(b.rin).length} hari)`).join('\n')}${luar?'\n\nPembayaran ini juga mencakup hari di luar slip ini, ikut dibatalkan.':''}`)){cb.checked=true;return;}
+   bs.forEach(b=>PEND.push({t:'pb',id:b.id}));
+   LSS('gj-pend',PEND);render();flush();toast('Tanda dibayar dibatalkan');
+  }
+  gambar();
+ };
+ gambar();
+}
 async function openRekap(rows){
  if(!rows.length)return;
  try{await Promise.all([document.fonts.load('400 50px Inter'),document.fonts.load('700 50px Inter')]);}catch(e){}
  const nama=rows[0].nama,key='rekap|'+nama;
  $('#dialog').innerHTML=`<h3>Rekap gaji ${esc(nama)} (1 gambar)</h3>
   <p class="mute" style="margin:0 0 10px">${rows.length} hari, ${dshort(rows[0].tgl)} sampai ${dshort(rows[rows.length-1].tgl)}. Semua hari dan totalnya ada dalam satu gambar.</p>
+  <label class="paybox" id="rkpaybox"><input type="checkbox" id="rkpay"><span id="rkpayt"></span></label>
   <label class="fl" for="rkc">Catatan <span style="font-weight:400">(satu baris satu poin, boleh kosong)</span></label>
   <textarea id="rkc" class="sc" rows="3">${esc(catGet(key))}</textarea><img class="slip" id="rki" alt="Rekap gaji ${esc(nama)}">
   <div class="sbar"><button class="btn2" type="button" data-x>Tutup</button><button class="btn2" type="button" id="sUnduh">Unduh JPG</button><button class="btn2 p" type="button" id="sBagi" hidden>Bagikan</button></div>`;
@@ -604,6 +655,7 @@ async function openRekap(rows){
   const lama=img.src;img.src=URL.createObjectURL(file);img.style.opacity='';
   if(lama.startsWith('blob:'))URL.revokeObjectURL(lama);
  })();
+ pasangBayar(rows);
  $('#rkc').oninput=e=>{catSet(key,e.target.value);clearTimeout(tmr);$('#rki').style.opacity='.45';tmr=setTimeout(gambar,350);};
  const tunggu=async()=>{if(tmr){clearTimeout(tmr);tmr=0;gambar();}await kerja;};
  await gambar();
@@ -674,6 +726,8 @@ async function flush(){
       else throw e;
      }
     }
+    else if(op.t==='p'){await rpcAman('gajiBayar',{id:op.bayar.id,packer:op.bayar.packer,rincian:op.bayar.rin,cat:op.bayar.cat||''});}
+    else if(op.t==='pb'){await rpcAman('gajiBayarBatal',{id:op.id});}
     else if(op.t==='n'){
      try{await rpcAman('resiGantiNama',{lama:op.lama,baru:op.baru,tgl:op.tgl||''});}
      catch(e){if(!/tidak dikenal/i.test(e.message||''))throw e;}   /* Kode.gs lama: lewati */
@@ -684,6 +738,7 @@ async function flush(){
   }
   const a=await rpcAman('gajiList');
   ENT=(a.entries||[]).map(normE);LSS('gj-cache',ENT);
+  if(Array.isArray(a.bayar)){BAYAR=a.bayar;LSS('gj-bayar',BAYAR);}
   setSync('ok');
  }catch(e){setSync('err',e.message);if(e.kode!=='KUNCI')toast(PEND.length?'Belum terkirim, akan dicoba lagi: '+e.message:e.message,3600);}
  flushing=false;render();
@@ -698,6 +753,37 @@ function hapusIds(ids){
  grups.forEach(g=>PEND.push({t:'b',grup:g,ids:all.filter(e=>e.grup===g).map(e=>e.id)}));
  if(biasa.length)PEND.push({t:'h',ids:biasa});
  LSS('gj-pend',PEND);render();flush();
+}
+/* ---------- status bayar ----------
+   Per packer per hari: nominal yang sudah dibayar (jumlah dari semua pembayaran). Selisih = gaji sekarang - sudah dibayar.
+   Selisih 0 = lunas, lebih dari 0 = kurang bayar (mis. ada penyesuaian setelah dibayar), kurang dari 0 = lebih bayar. */
+function bayarEff(){
+ const m=new Map(BAYAR.map(b=>[b.id,b]));
+ PEND.forEach(op=>{if(op.t==='p')m.set(op.bayar.id,op.bayar);else if(op.t==='pb')m.delete(op.id);});
+ return [...m.values()];
+}
+function petaBayar(){
+ const m=new Map();
+ bayarEff().forEach(b=>Object.keys(b.rin||{}).forEach(t=>{
+  const k=t+'|'+String(b.packer).toLowerCase();let x=m.get(k);if(!x){x={sum:0,ids:[],w:0};m.set(k,x);}
+  x.sum+=+b.rin[t]||0;x.ids.push(b.id);x.w=Math.max(x.w,b.w||0);
+ }));
+ return m;
+}
+const stBayar=(r,pm)=>{const x=(pm||petaBayar()).get(r.key);return x?{sum:x.sum,sel:Math.round(r.amt-x.sum),ids:x.ids,w:x.w}:null;};
+const sisaBayar=(r,pm)=>{const x=stBayar(r,pm);return x?x.sel:Math.round(r.amt);};
+const jamPendek=ms=>{const d=new Date(ms);return `${dshort(ymd(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`;};
+function terakhirBayar(nama){
+ const bs=bayarEff().filter(b=>String(b.packer).toLowerCase()===String(nama).toLowerCase());
+ if(!bs.length)return null;
+ const b=bs.reduce((a,x)=>(x.w||0)>(a.w||0)?x:a);
+ const sd=bs.flatMap(x=>Object.keys(x.rin||{})).sort().pop();
+ return{w:b.w,total:b.total,sd};
+}
+function bayarTag(r,pm){
+ const x=stBayar(r,pm);if(!x)return'';
+ if(Math.abs(x.sel)<1)return`<span class="tagP" title="Sudah dibayar ${x.w?jamPendek(x.w):''}">✓ dibayar</span>`;
+ return`<span class="tagK" title="Sudah dibayar ${fmtRp(x.sum)}, gaji sekarang ${fmtRp(r.amt)}">${x.sel>0?'kurang bayar '+fmtRp(x.sel):'lebih bayar '+fmtRp(-x.sel)}</span>`;
 }
 const dariResi=e=>(e.jenis==='Bantu'||e.jenis==='Besok')&&!!e.grup&&/^(Transfer|Pending) resi/.test(e.cat||'');
 
@@ -730,7 +816,7 @@ function applyPre(p){
 function inRange(r){return (!F.from||r.tgl>=F.from)&&(!F.to||r.tgl<=F.to)&&(!F.packer||r.nama.toLowerCase()===F.packer.toLowerCase());}
 
 function render(){
- drawSync();
+ drawSync();render.pm=petaBayar();
  const all=buildRows(effective());let rows=all.filter(inRange);
  /* packer & datalist */
  const names=[...new Map(all.map(r=>[r.nama.toLowerCase(),r.nama])).values()].sort((a,b)=>a.localeCompare(b,'id'));
@@ -755,7 +841,9 @@ function render(){
  }
  if(F.packer){
   const rs=rows.slice().sort((a,b)=>a.tgl.localeCompare(b.tgl)),sum=rs.reduce((a,r)=>a+r.amt,0);
-  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Rekap semua tanggal (1 gambar JPG)" aria-label="Rekap semua tanggal dalam 1 gambar JPG">${IC.file}</button></div>
+  const tb=terakhirBayar(rs[0].nama),blm=rs.filter(r=>Math.abs(sisaBayar(r,render.pm))>=1),sisa=blm.reduce((a,r)=>a+sisaBayar(r,render.pm),0);
+  $('#list').innerHTML=`<section class="day"><div class="dh"><b>${esc(rs[0].nama)}</b><span class="chip2">${rs.length} hari</span><span class="dsum">${fmtRp(sum)}</span><button class="ibtn" type="button" data-copypacker="1" title="Rekap semua tanggal (1 gambar JPG) dan tandai sudah dibayar" aria-label="Rekap semua tanggal dalam 1 gambar JPG">${IC.file}</button></div>
+   <div class="payinfo"><span>Terakhir dibayar: <b>${tb?`${jamPendek(tb.w)} · ${fmtRp(tb.total)} · gaji s/d ${dshort(tb.sd)}`:'belum pernah'}</b></span><span>${blm.length?`<b class="due">Belum dibayar di rentang ini: ${fmtRp(sisa)} (${blm.length} hari: ${blm.length>4?dshort(blm[0].tgl)+' – '+dshort(blm[blm.length-1].tgl):blm.map(r=>dshort(r.tgl)).join(', ')})</b>`:'<b class="lunas">✓ Semua hari di rentang ini sudah dibayar</b>'}</span></div>
    <div class="cols"><div>Tanggal</div><div class="r">Reguler</div><div class="r">KG bubble</div><div class="r">Sabun</div><div class="r">Donatello/Bolu</div><div class="r">Total</div><div></div></div>
    ${rs.map(r=>rowHtml(r,true)).join('')}</section>`;
   return;
@@ -776,7 +864,7 @@ function cellHtml(l,c,a,seq){
  return `<div class="cell${has?'':' z'}" data-l="${l}"><b>${!has?'–':multi?`${chain}<i class="eqs">=</i><i class="tot">${fmtN(c)}</i>`:fmtN(c)}</b><span>${has?fmtRp(a):''}</span></div>`;
 }
 function rowHtml(r,byDate){
- return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
+ return `<div class="grow" data-k="${esc(r.key)}"><div class="nm"><b title="${esc(r.nama)}">${esc(byDate?dlong(r.tgl):r.nama)}</b>${r.edited?`<span class="tagE" title="Ada perubahan jumlah">${IC.pencil}diedit</span>`:''}${bayarTag(r,render.pm)}${r.amt<0?`<span class="tagE" style="background:#fce8e6;color:#c5221f" title="Total minus: cek catatan di Edit, mungkin ada catatan resi yang terhapus">minus, cek</span>`:''}</div>
   <div class="cells">${cellHtml('Reguler',r.reg,r.aReg,r.sReg)}${cellHtml('KG bubble',r.bub,r.aBub,r.sBub)}${cellHtml('Sabun',r.sab,r.aSab,r.sSab)}${cellHtml('Donatello/Bolu',r.don,r.aDon,r.sDon)}</div>
   <div class="tt"><b>${fmtRp(r.amt)}</b></div>
   <div class="acts"><button class="ibtn" type="button" data-copy="${esc(r.key)}" title="Slip gaji JPG" aria-label="Slip gaji JPG">${IC.file}</button><button class="ibtn" type="button" data-edit="${esc(r.key)}" title="Edit" aria-label="Edit">${IC.edit}</button><button class="ibtn" type="button" data-hapus="${esc(r.key)}" title="Hapus gaji" aria-label="Hapus gaji">${IC.trash}</button></div></div>`;
