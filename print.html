@@ -169,8 +169,8 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ac
    <section class="cardx">
     <div class="conn" id="conn"><i></i><span>Memeriksa program Paket Jajan Print…</span></div>
     <div class="help" id="help" hidden>
-     Program <b>PaketJajanPrint.exe</b> belum berjalan di komputer ini.
-     <ol><li>Buka <b>PaketJajanPrint.exe</b> (klik dua kali). Biarkan jendelanya terbuka.</li><li>Kalau Chrome bertanya izin mengakses perangkat di jaringan lokal, pilih <b>Izinkan</b>.</li><li>Tekan <b>Hubungkan ulang</b>.</li></ol>
+     Program <b>Paket Jajan Print</b> belum terpasang atau belum berjalan di komputer ini.
+     <ol><li>Klik dua kali <b>PaketJajanPrint.exe</b> <b>sekali saja</b>. Program memasang dirinya, jalan di belakang tanpa jendela, dan otomatis menyala setiap PC dinyalakan.</li><li>Kalau Chrome bertanya izin mengakses perangkat di jaringan lokal, pilih <b>Izinkan</b>.</li><li>Tekan <b>Hubungkan ulang</b>.</li></ol>
      <div class="acts" style="margin-top:8px"><button id="recon" type="button">Hubungkan ulang</button></div>
     </div>
     <label class="fl" for="pr">Printer</label>
@@ -316,7 +316,8 @@ async function tambahFile(list,diam){
  const masuk=[];
  for(const f of list){
   try{
-   const b=f.bytes||new Uint8Array(await f.arrayBuffer());
+   /* File dari upload (Blob) atau titipan dari Convert resi ({name,bytes}). Catatan: Blob di Chrome baru punya fungsi .bytes(), jadi cek Blob dulu */
+   const b=(typeof Blob!=='undefined'&&f instanceof Blob)?new Uint8Array(await f.arrayBuffer()):f.bytes;
    if(/\.zip$/i.test(f.name)||(b[0]===0x50&&b[1]===0x4b))(await unzip(b)).forEach(x=>masuk.push(x));
    else masuk.push({name:f.name,bytes:b});
   }catch(e){toast(f.name+': '+(e.message||e),4000);}
@@ -589,6 +590,7 @@ async function hubungkan(){
   const s=await hp('/status');HELPER.ok=true;HELPER.versi=s.versi;
   c.className='conn ok';c.querySelector('span').textContent='Terhubung ke Paket Jajan Print '+s.versi;$('#help').hidden=true;
   await muatPrinter();
+  sambungJobLama();
  }catch(e){
   HELPER.ok=false;c.className='conn bad';c.querySelector('span').textContent='Program Paket Jajan Print belum terhubung';$('#help').hidden=false;
   $('#pr').innerHTML='<option value="">(belum terhubung)</option>';$('#pstat').textContent='';
@@ -646,9 +648,26 @@ async function mulaiPrint(list,nama,uji){
    const lb=uji?'TES':(pg.resi||pg.lab||'');
    const rr=await fetch(`${HELPER.url}/job/${JOB.id}/halaman?i=${uji?0:PAGES.indexOf(pg)}&label=${encodeURIComponent(lb)}`,{method:'POST',headers:{'Content-Type':'image/png'},body:blob}).then(x=>x.json());
    if(!rr.ok)break;
-  }catch(e){toast('Gagal mengirim halaman: '+(e.message||e),5000);break;}
+  }catch(e){
+   /* gagal mengirim (mis. program tertutup): batalkan supaya tidak menggantung */
+   toast('Gagal mengirim halaman: '+(e.message||e)+'. Print dibatalkan.',6000);
+   if(!JOB.batal)$('#jcancel').click();
+   return;
+  }
  }
  if(!JOB.batal)hp(`/job/${JOB.id}/lengkap`,{method:'POST',biar:true}).catch(()=>{});
+}
+/* halaman Print dibuka ulang saat print masih berjalan: tampilkan lagi lengkap dengan tombol Cancel */
+async function sambungJobLama(){
+ if(JOB.id)return;
+ try{
+  const r=await hp('/jobs',{biar:true});const j=(r.jobs||[])[0];if(!j||JOB.id)return;
+  const list=(j.halaman||[]).map(h=>PAGES[h.i]||{});while(list.length<j.total)list.push({});
+  Object.assign(JOB,{id:j.id,batal:false,list,printer:j.printer,uji:/^Tes print$/.test(j.nama),status:j,w:j.dibuat,selesai:false});
+  $('#job').hidden=false;$('#jcancel').hidden=false;$('#jall').hidden=false;$('#jclose').hidden=true;$('#jcancel').disabled=false;
+  tampilJob();ringkas();JOB.poll=setInterval(pollJob,600);
+  toast('Print yang tadi masih berjalan. Tekan Cancel print kalau mau dihentikan.',5000);
+ }catch(e){}
 }
 async function pollJob(){
  if(!JOB.id)return;

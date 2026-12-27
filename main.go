@@ -14,6 +14,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	crand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -34,7 +36,7 @@ import (
 )
 
 const (
-	versi = "1.0"
+	versi = "1.1"
 	port  = 17777
 )
 
@@ -371,6 +373,15 @@ func (j *Job) jalankan() {
 		case <-j.batal:
 			return
 		case h = <-j.masuk:
+		case <-time.After(2 * time.Minute):
+			// aplikasi berhenti mengirim (tab ditutup / internet putus): cetak yang sudah diterima saja lalu selesai
+			log.Printf("[%s] 2 menit tidak ada halaman baru, pekerjaan diselesaikan dengan halaman yang sudah diterima", j.ID)
+			j.mu.Lock()
+			j.Lengkap = true
+			j.mu.Unlock()
+		}
+		if h == nil && !j.Lengkap {
+			continue
 		}
 		if h == nil { // semua halaman sudah dikirim aplikasi
 			break
@@ -625,6 +636,25 @@ func handleKosongkan(w http.ResponseWriter, r *http.Request) {
 	tulisJSON(w, 200, map[string]interface{}{"ok": true, "dihapus": n, "gagal": gagalN})
 }
 
+// daftar pekerjaan yang masih berjalan (supaya halaman Print yang dibuka ulang tetap bisa menekan Cancel)
+func handleJobs(w http.ResponseWriter, r *http.Request) {
+	jobsMu.Lock()
+	var out []map[string]interface{}
+	for _, j := range jobs {
+		j.mu.Lock()
+		jalan := j.State == "jalan"
+		j.mu.Unlock()
+		if jalan {
+			out = append(out, j.salin())
+		}
+	}
+	jobsMu.Unlock()
+	if out == nil {
+		out = []map[string]interface{}{}
+	}
+	tulisJSON(w, 200, map[string]interface{}{"ok": true, "jobs": out})
+}
+
 func handleJobBaru(w http.ResponseWriter, r *http.Request) {
 	var d struct {
 		Printer string   `json:"printer"`
@@ -731,43 +761,119 @@ func handleJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	log.SetFlags(log.Ltime)
+	log.SetFlags(log.Ldate | log.Ltime)
+	latar := len(os.Args) > 1 && os.Args[1] == "--latar"
+	// Windows: klik dua kali = pasang / perbarui / hapus, lalu program jalan di belakang tanpa jendela (platform_windows.go)
+	if !persiapan(latar) {
+		return
+	}
+	siapkanLog()
 	judul()
 	bacaIzin()
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		fmt.Println()
-		fmt.Println("  Program Paket Jajan Print sepertinya SUDAH berjalan (port", port, "sudah dipakai).")
-		fmt.Println("  Cek jendela lain di taskbar. Jendela ini boleh ditutup.")
-		fmt.Println()
-		tungguEnter()
+		log.Printf("Port %d sudah dipakai: program sudah berjalan.", port)
 		return
 	}
+	tulisKunciStop()
 	mux := http.NewServeMux()
+	mux.HandleFunc("/berhenti", handleBerhenti)
 	mux.HandleFunc("/status", cors(handleStatus))
 	mux.HandleFunc("/printers", cors(handlePrinters))
 	mux.HandleFunc("/antrean", cors(handleAntrean))
 	mux.HandleFunc("/kosongkan", cors(handleKosongkan))
+	mux.HandleFunc("/jobs", cors(handleJobs))
 	mux.HandleFunc("/job", cors(handleJobBaru))
 	mux.HandleFunc("/job/", cors(handleJob))
-	fmt.Println("  Siap. Buka menu Print Resi > Print di aplikasi Paket Jajan.")
-	fmt.Println("  JANGAN TUTUP jendela ini selama mau print (boleh di-minimize).")
-	fmt.Println()
+	log.Printf("Paket Jajan Print %s siap di port %d", versi, port)
 	if ps, err := be.Printers(); err == nil {
-		fmt.Printf("  Printer terpasang (%d):\n", len(ps))
 		for _, p := range ps {
-			d := ""
-			if p.Default {
-				d = "  [default]"
-			}
-			fmt.Printf("   - %s%s\n", p.Name, d)
+			log.Printf("  printer: %s (default=%v)", p.Name, p.Default)
 		}
-		fmt.Println()
 	}
 	log.Fatal(http.Serve(ln, mux))
 }
 
+// ---------- berhenti (dipakai saat memperbarui / menghapus program) ----------
+// Butuh kunci acak yang hanya ada di file di PC ini, jadi website tidak bisa mematikan program.
+
+var kunciStop string
+
+func tulisKunciStop() {
+	b := make([]byte, 16)
+	crand.Read(b)
+	kunciStop = hex.EncodeToString(b)
+	os.MkdirAll(folderData(), 0755)
+	os.WriteFile(filepath.Join(folderData(), "kunci.txt"), []byte(kunciStop), 0600)
+}
+
+func handleBerhenti(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") != "" || kunciStop == "" || r.Header.Get("X-PJP-Stop") != kunciStop {
+		gagal(w, 403, "tidak boleh")
+		return
+	}
+	tulisJSON(w, 200, map[string]interface{}{"ok": true})
+	log.Printf("Program dihentikan (memperbarui / menghapus).")
+	go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
+}
+
+// minta program yang sedang berjalan untuk berhenti
+func hentikanYangJalan() bool {
+	k, err := os.ReadFile(filepath.Join(folderData(), "kunci.txt"))
+	if err != nil {
+		return false
+	}
+	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/berhenti", port), nil)
+	req.Header.Set("X-PJP-Stop", strings.TrimSpace(string(k)))
+	c := &http.Client{Timeout: 3 * time.Second}
+	res, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	for i := 0; i < 30; i++ { // tunggu port bebas
+		time.Sleep(200 * time.Millisecond)
+		if _, ok := versiYangJalan(); !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// versi program yang sedang berjalan di PC ini (kalau ada)
+func versiYangJalan() (string, bool) {
+	c := &http.Client{Timeout: 1500 * time.Millisecond}
+	res, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/status", port))
+	if err != nil {
+		return "", false
+	}
+	defer res.Body.Close()
+	var d struct {
+		Versi string `json:"versi"`
+	}
+	json.NewDecoder(res.Body).Decode(&d)
+	return d.Versi, true
+}
+
+// catatan kerja disimpan di file (program tanpa jendela), maksimal sekitar 1 MB
+func siapkanLog() {
+	if !tanpaJendela {
+		return
+	}
+	os.MkdirAll(folderData(), 0755)
+	p := filepath.Join(folderData(), "log.txt")
+	if st, err := os.Stat(p); err == nil && st.Size() > 1<<20 {
+		os.Rename(p, p+".lama")
+	}
+	if f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644); err == nil {
+		log.SetOutput(f)
+	}
+}
+
 func judul() {
+	if tanpaJendela {
+		return
+	}
 	setJudulJendela("Paket Jajan Print " + versi)
 	fmt.Println()
 	fmt.Println("  ==============================================")

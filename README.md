@@ -9,10 +9,16 @@ Browser tidak boleh langsung menyuruh printer, jadi halaman Print mengirim gamba
 - Setiap halaman jadi satu job, dan antrean Windows dijaga pendek (default 2 halaman).
 - **Cancel print** menghentikan pengiriman dan menghapus job yang masih di antrean Windows.
 
+## Cara kerja di Windows
+
+Klik dua kali sekali: program memasang dirinya ke `%LOCALAPPDATA%\PaketJajanPrint`, didaftarkan jalan otomatis saat Windows menyala
+(HKCU\...\Run, terlihat di Settings > Apps > Startup), lalu berjalan di belakang tanpa jendela. Catatan kerja ada di `log.txt` di folder itu.
+Klik dua kali exe versi baru = memperbarui. Klik dua kali saat sudah berjalan = pilihan untuk menghapus.
+
 ## Build
 
 ```
-GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o PaketJajanPrint.exe .
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o PaketJajanPrint.exe .
 ```
 
 Di luar Windows, `go build` memakai printer tiruan (backend_fake.go) untuk uji.

@@ -1,5 +1,5 @@
 /* Service worker gabungan Kalkulator + Print Resi + Cek Orderan. Naikkan nomor CACHE kalau file aplikasi diganti. */
-const CACHE = "paket-jajan-v110";
+const CACHE = "paket-jajan-v112";
 const FILES = ["./", "./index.html", "./resi.html", "./cek.html", "./gaji.html", "./cari.html", "./suara.js", "./print.html", "./tema.css", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./xlsx.js", "./nama.js"];
 
 self.addEventListener("install", (e) => {
