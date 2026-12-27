@@ -170,6 +170,7 @@ button.p.done::after{color:#b7f0c8}
  </div>
 </header>
 <main id="appmain">
+<div style="display:flex;justify-content:center;margin:0 0 14px"><div class="seg"><button type="button" aria-pressed="true">Convert resi</button><button type="button" aria-pressed="false" onclick="location.href='print.html'">Print</button></div></div>
 
 <div id="vmain">
 <section class="cardx">
@@ -219,7 +220,7 @@ button.p.done::after{color:#b7f0c8}
 <p class="msg" id="cs"></p>
 <div id="cfg"></div>
 <input type="file" id="cfi" accept="image/*" hidden>
-<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button><button id="cstok" type="button" hidden>Kurangi stok (coba lagi)</button></div>
+<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="ctkLama" type="button" hidden>Buka PDF di tab</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button><button id="cstok" type="button" hidden>Kurangi stok (coba lagi)</button></div>
 <div class="bar" id="cbar" hidden><i></i></div>
 <p class="msg" id="cst" aria-live="polite"></p>
 <div id="stokbox" style="margin-top:12px" hidden></div>
@@ -1419,7 +1420,7 @@ function updSummary(){
  $('#cs').textContent=pindahInfo()+(tg.sisa?`PERHATIAN: ${tg.sisa} resi belum dibagi ke file mana pun, jadi tidak ikut di-convert. `:'')+`${parts.length-noName} dari ${parts.length} file sudah diberi nama packer. `+(miss.size?`${miss.size} gambar produk belum diisi (boleh dikosongkan). `:'Semua gambar produk sudah diisi. ')+(noName?'Isi nama packer di semua file untuk lanjut.':'');
  $('#cgo').hidden=done;$('#cgo').disabled=S.cbusy||noName>0;
  $('#cgo').textContent=pend===parts.length?`Convert semua (${pend} file)`:`Convert ${pend} file lagi`;
- $('#ctk').hidden=!done;$('#cda').hidden=!done;
+ $('#ctk').hidden=!done;$('#ctkLama').hidden=!done;$('#cda').hidden=!done;
  $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;$('#cinfopg').hidden=false;$('#cinfopg').disabled=S.cbusy||noName>0;$('#cover').disabled=S.cbusy;   /* tidak perlu convert dulu, cukup nama packer terisi */
  $('#ctk').textContent=`Tampilkan (${parts.length} tab)`;
 }
@@ -2007,7 +2008,25 @@ $('#cstok').onclick=async()=>{
  const t=await potongStok(S.parts.filter(o=>o.cfg.res));
  msg('#cst','Stok: '+t,/^GAGAL/.test(t));renderStokBox();b.disabled=false;
 };
-$('#ctk').onclick=()=>{
+/* Tampilkan: semua file hasil convert dibuka di halaman Print (menu Print Resi > Print). File dititipkan lewat IndexedDB. */
+function idbPrint(){return new Promise((ok,no)=>{const r=indexedDB.open('pj-print',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+$('#ctk').onclick=async()=>{
+ const rs=S.parts.filter(o=>o.cfg.res);if(!rs.length)return;
+ const sudah=rs.filter(o=>o.cfg.opened).length;
+ if(sudah&&!confirm(`File ini sudah pernah ditampilkan. Tampilkan lagi di halaman Print?`))return;
+ const id='r'+Date.now().toString(36);
+ const w=window.open('print.html?dari='+id,'_blank');
+ try{
+  msg('#cst','Menyiapkan halaman Print...');
+  const files=[];for(const o of rs)files.push({name:o.cfg.res.name,bytes:new Uint8Array(await(await fetch(o.cfg.res.url)).arrayBuffer())});
+  const db=await idbPrint();
+  await new Promise((ok,no)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put({files,w:Date.now()},'kirim:'+id);t.oncomplete=ok;t.onerror=()=>no(t.error);});
+  rs.forEach(o=>o.cfg.opened=true);S.parts.forEach((o,i)=>{if(o.cfg.res)refreshAct(o,i);});
+  if(!w){msg('#cst','Tab baru diblokir browser. Halaman Print dibuka di tab ini (file hasil convert tetap tersimpan di sana).',1);location.href='print.html?dari='+id;return;}
+  msg('#cst',`${files.length} file dibuka di halaman Print (tab baru).`);
+ }catch(e){msg('#cst','Gagal membuka halaman Print: '+(e.message||e),1);if(w)w.close();}
+};
+$('#ctkLama').onclick=()=>{
  const rs=S.parts.filter(o=>o.cfg.res);let n=0;
  const sudah=rs.filter(o=>o.cfg.opened).length;
  if(sudah&&!confirm(`${sudah} dari ${rs.length} file sudah pernah dibuka. Buka semuanya lagi?`))return;

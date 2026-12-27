@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paket Jajan · Print</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>/* perangkat petugas scan (tanpa kunci admin) langsung ke menu Cari Resi */try{if(!JSON.parse(localStorage.getItem('pj-kunci')||'""')&&JSON.parse(localStorage.getItem('pj-scan')||'""'))location.replace('cari.html');}catch(e){}</script>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0}
+main{max-width:1280px;margin:0 auto;padding:14px 14px 120px}
+[hidden]{display:none!important}
+.subnav{display:flex;justify-content:center;margin:0 0 14px}
+.subnav .seg a{display:inline-block;text-decoration:none;color:inherit}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+@media(max-width:900px){.lay{grid-template-columns:1fr}.side{position:static!important;max-height:none!important}}
+.cardx{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.cardx h2{font:600 16px var(--font);margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cardx h3{font:600 13px var(--font);margin:16px 0 4px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--mute);font-size:13.5px;margin:0 0 12px;line-height:1.5}
+.msg{margin:8px 0 0;color:var(--mute);font-size:13.5px;line-height:1.5;white-space:pre-line}.msg.w{color:var(--warn)}.msg.e{color:var(--err)}.msg.o{color:var(--ok)}
+button{font:600 14px var(--font);border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 16px;cursor:pointer}
+button:hover{background:var(--line-2)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 35%,transparent);outline-offset:2px}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+button.p:hover{filter:brightness(1.1);background:var(--acc)}
+button.x{padding:5px 11px;border-color:transparent;background:transparent;color:var(--mute);font-size:13px}
+button.x:hover{background:var(--line-2)}
+button.d{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
+button.d:hover{background:var(--err-bg)}
+button.big{width:100%;font-size:16px;padding:13px 18px}
+button:disabled{opacity:.45;cursor:not-allowed;filter:none}
+input[type=text],input[type=number],select{width:100%;font:400 14.5px var(--font);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:38px}
+input:focus,select:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+label.fl{display:block;font-weight:600;font-size:12.5px;margin:10px 0 4px;color:var(--mute)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:16px 12px;text-align:center;color:var(--mute);cursor:pointer;background:var(--bg)}
+.drop.on,.drop:hover{border-color:var(--acc);background:var(--acc-soft)}
+.drop b{color:var(--ink)}
+ul.files{list-style:none;margin:10px 0 0;padding:0}
+ul.files li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line-2);font-size:13.5px;flex-wrap:wrap}
+ul.files li .nm{flex:1;min-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:4px;font:600 11.5px var(--font);padding:3px 9px;border-radius:999px;background:var(--line-2);color:var(--mute);white-space:nowrap}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.err{background:var(--err-bg);color:var(--err)}.tag.blue{background:var(--blue-bg);color:var(--blue)}
+/* toolbar */
+.tb{position:sticky;top:0;z-index:6;background:var(--bg);padding:8px 0 10px;margin:-8px 0 4px}
+.sbox{display:flex;gap:8px}
+.sbox input{flex:1;font-size:16px;min-height:44px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{padding:5px 12px;font-size:13px}
+.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.chips button small{font-weight:400;opacity:.8;margin-left:3px}
+.selbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13.5px}
+.selbar .n{font-weight:700;margin-right:4px}
+.selbar input{max-width:170px;min-height:34px;font-size:13.5px}
+/* grid halaman */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pg{position:relative;background:#fff;border:2px solid var(--line);border-radius:12px;padding:6px;cursor:pointer;transition:border-color .1s}
+.pg:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.pg.sel{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
+.pg.del{opacity:.5}
+.pg .th{aspect-ratio:2/3;background:var(--bg);border-radius:6px;overflow:hidden;display:grid;place-items:center}
+.pg .th canvas{width:100%;height:100%;object-fit:contain;display:block}
+.pg .th span{color:var(--mute);font-size:12px}
+.pg .cap{font-size:11.5px;line-height:1.35;margin-top:5px;color:var(--mute);overflow:hidden}
+.pg .cap b{color:var(--ink);font-size:12.5px}
+.pg .cap .r{font-family:"Roboto Mono",ui-monospace,monospace;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.pg .ck{position:absolute;top:10px;left:10px;width:24px;height:24px;border-radius:7px;background:#fff;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;color:#fff}
+.pg.sel .ck{background:var(--acc);border-color:var(--acc)}
+.pg .rm{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:15px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.pg .bd{position:absolute;left:10px;bottom:62px;display:flex;gap:4px;flex-wrap:wrap}
+.pg.hit{border-color:var(--warn)}
+.empty{text-align:center;color:var(--mute);padding:50px 10px;font-size:14px}
+/* sidebar */
+.side{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;padding-bottom:6px}
+.conn{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600}
+.conn i{width:10px;height:10px;border-radius:50%;background:#bbb;flex:none}
+.conn.ok i{background:var(--ok)}.conn.bad i{background:var(--err)}
+.help{background:var(--warn-bg);color:#5f3b00;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5;margin-top:10px}
+.help ol{margin:4px 0 0;padding-left:18px}
+.pstat{font-size:12.5px;color:var(--mute);margin-top:4px}
+.pstat.bad{color:var(--err);font-weight:600}
+.prev{margin-top:10px;display:grid;justify-items:center;gap:6px}
+.prev canvas{max-width:100%;max-height:260px;border:1px solid var(--line);border-radius:4px;background:#fff;image-rendering:pixelated}
+.prev small{color:var(--mute);font-size:12px}
+.sum{font-size:14px;margin:12px 0 10px;line-height:1.5}
+.sum b{font-size:17px}
+.tsplonly,.drvonly{}
+details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--acc);margin-top:12px}
+/* panel print berjalan */
+.job{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.12);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.job .in{max-width:1280px;margin:0 auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.job .tx{flex:1;min-width:220px;font-size:14px;line-height:1.45}
+.job .tx b{font-size:16px}
+.job .bar{height:8px;background:var(--line-2);border-radius:5px;overflow:hidden;margin-top:6px}
+.job .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.job .bar i.q{background:color-mix(in srgb,var(--acc) 40%,#fff)}
+.job .bars{position:relative}.job .bars .bar{position:absolute;inset:0;margin:0}
+.job button.cancel{background:var(--err);border-color:var(--err);color:#fff;font-size:16px;padding:12px 26px}
+.job button.cancel:hover{filter:brightness(1.1);background:var(--err)}
+.job .warn{color:var(--err);font-weight:600}
+.job label{font-size:12.5px;color:var(--mute);display:flex;gap:6px;align-items:center}
+/* dialog */
+.ov{position:fixed;inset:0;z-index:60;background:rgba(32,33,36,.55);display:grid;place-items:center;padding:12px}
+.dlg{background:#fff;border-radius:18px;width:100%;max-width:820px;max-height:94vh;overflow:auto;padding:18px}
+.dlg h3{margin:0 0 6px;font:600 18px var(--font)}
+.dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.dlg .two{grid-template-columns:1fr}}
+.dlg .two canvas{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
+.dlg .two small{display:block;color:var(--mute);font-size:12px;margin-bottom:4px}
+.dlg .ft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+.dlg ul{margin:6px 0;padding-left:18px;font-size:13.5px;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);transform:translate(-50%,20px);opacity:0;background:#323232;color:#fff;padding:12px 18px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;max-width:90%;text-align:center;z-index:90;display:flex;gap:12px;align-items:center}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{background:transparent;border:0;color:#8ab4f8;padding:2px 4px}
+.lockov{position:fixed;inset:0;z-index:70;background:var(--bg);display:grid;place-items:center;padding:20px}
+.lockc{background:#fff;border:1px solid var(--line);border-radius:18px;padding:30px 26px;width:100%;max-width:360px;text-align:center}
+.lockc h2{margin:0 0 6px;font:600 20px var(--font)}.lockc p{margin:0 0 16px;color:var(--mute);font-size:14px}
+.lockc input{text-align:center}.lockc button{width:100%;margin-top:12px}
+.err{color:var(--err);font-size:13px;min-height:18px;margin-top:10px}
+</style>
+<link rel="stylesheet" href="tema.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body class="resi">
+<header class="appbar">
+ <div class="appbar-in">
+  <a class="brand" href="index.html"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><span>Paket Jajan</span></a>
+  <nav class="tabs-nav" aria-label="Menu utama"><a href="index.html">Kalkulator</a><a href="resi.html" class="on" aria-current="page">Print Resi</a><a href="cek.html">Cek Orderan</a><a href="cari.html">Cari Resi</a><a href="gaji.html">Gaji</a></nav>
+  <div class="grp"></div>
+ </div>
+</header>
+
+<main id="appmain">
+ <div class="subnav"><div class="seg"><button type="button" aria-pressed="false" onclick="location.href='resi.html'">Convert resi</button><button type="button" aria-pressed="true">Print</button></div></div>
+
+ <div class="lay">
+  <div>
+   <section class="cardx">
+    <h2>File resi <span class="tag" id="ftot">0 halaman</span></h2>
+    <p class="sub" id="fsub">Tekan <b>Tampilkan</b> di Convert resi, atau upload PDF / ZIP resi di sini.</p>
+    <div class="drop" id="dz" tabindex="0" role="button"><b>Tambah PDF / ZIP</b> · boleh banyak file</div>
+    <input type="file" id="fi" accept=".pdf,.zip,application/pdf,application/zip" multiple hidden>
+    <ul class="files" id="flist"></ul>
+    <p class="msg" id="fm"></p>
+   </section>
+
+   <div class="tb">
+    <div class="sbox"><input type="text" id="q" placeholder="Cari: nomor resi, nama penerima, NITA #12, produk, atau nomor halaman" autocomplete="off" spellcheck="false"><button id="qx" type="button" class="x" hidden>Hapus</button></div>
+    <div class="chips" id="chips"></div>
+    <div class="selbar"><span class="n" id="seln">0 dipilih</span>
+     <button class="x" id="selall" type="button">Pilih semua yang tampil</button>
+     <button class="x" id="selnone" type="button">Batal pilih</button>
+     <input type="text" id="rng" placeholder="Pilih halaman: 1-20, 25" autocomplete="off">
+     <button class="x d" id="seldel" type="button" disabled>Hapus yang dipilih</button>
+    </div>
+   </div>
+   <div class="grid" id="grid"></div>
+   <div class="empty" id="empty">Belum ada halaman. Tambahkan file resi dulu.</div>
+  </div>
+
+  <aside class="side">
+   <section class="cardx">
+    <div class="conn" id="conn"><i></i><span>Memeriksa program Paket Jajan Print…</span></div>
+    <div class="help" id="help" hidden>
+     Program <b>PaketJajanPrint.exe</b> belum berjalan di komputer ini.
+     <ol><li>Buka <b>PaketJajanPrint.exe</b> (klik dua kali). Biarkan jendelanya terbuka.</li><li>Kalau Chrome bertanya izin mengakses perangkat di jaringan lokal, pilih <b>Izinkan</b>.</li><li>Tekan <b>Hubungkan ulang</b>.</li></ol>
+     <div class="acts" style="margin-top:8px"><button id="recon" type="button">Hubungkan ulang</button></div>
+    </div>
+    <label class="fl" for="pr">Printer</label>
+    <div style="display:flex;gap:6px"><select id="pr"></select><button class="x" id="prref" type="button" title="Muat ulang daftar printer">↻</button></div>
+    <div class="pstat" id="pstat"></div>
+    <label class="fl" for="mode">Cara kirim</label>
+    <select id="mode">
+     <option value="tspl">Thermal label langsung (TSPL) · Xprinter, dll</option>
+     <option value="driver">Lewat driver Windows · semua printer</option>
+    </select>
+
+    <h3>Kertas</h3>
+    <select id="paper"></select>
+    <div class="g2" id="custom">
+     <div><label class="fl" for="pw">Lebar (mm)</label><input type="number" id="pw" min="20" max="300" step="1"></div>
+     <div><label class="fl" for="ph">Tinggi (mm)</label><input type="number" id="ph" min="20" max="500" step="1"></div>
+    </div>
+    <div class="g2 tsplonly">
+     <div><label class="fl" for="gap">Jarak antar label (mm)</label><input type="number" id="gap" min="0" max="20" step="0.5"></div>
+     <div><label class="fl" for="dpi">Resolusi</label><select id="dpi"><option value="203">203 dpi</option><option value="300">300 dpi</option></select></div>
+    </div>
+    <label class="fl drvonly"><input type="checkbox" id="kdrv"> Pakai ukuran kertas dari pengaturan printer Windows</label>
+
+    <h3>Isi halaman</h3>
+    <div class="g2">
+     <div><label class="fl" for="fit">Ukuran</label><select id="fit"><option value="pas">Pas kertas</option><option value="asli">Ukuran asli (100%)</option><option value="skala">Skala manual</option></select></div>
+     <div><label class="fl" for="rot">Putar</label><select id="rot"><option value="auto">Otomatis</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+    </div>
+    <div class="g3">
+     <div id="sklw"><label class="fl" for="skl">Skala (%)</label><input type="number" id="skl" min="20" max="300" step="1"></div>
+     <div><label class="fl" for="mrg">Margin (mm)</label><input type="number" id="mrg" min="0" max="30" step="0.5"></div>
+     <div><label class="fl" for="cop">Salinan</label><input type="number" id="cop" min="1" max="20" step="1"></div>
+    </div>
+    <details class="adv"><summary>Pengaturan lanjutan</summary>
+     <div class="g2">
+      <div><label class="fl" for="ox">Geser kanan (mm)</label><input type="number" id="ox" min="-30" max="30" step="0.5"></div>
+      <div><label class="fl" for="oy">Geser bawah (mm)</label><input type="number" id="oy" min="-30" max="30" step="0.5"></div>
+     </div>
+     <div class="g2">
+      <div><label class="fl" for="amb">Ketebalan hitam</label><select id="amb"><option value="110">Tipis</option><option value="160">Normal</option><option value="200">Tebal</option><option value="230">Sangat tebal</option></select></div>
+      <div><label class="fl" for="que">Antrean maksimal</label><select id="que"><option value="1">1 halaman</option><option value="2">2 halaman</option><option value="3">3 halaman</option><option value="5">5 halaman</option></select></div>
+     </div>
+     <div class="g3 tsplonly">
+      <div><label class="fl" for="den">Kepekatan</label><select id="den"></select></div>
+      <div><label class="fl" for="spd">Kecepatan</label><select id="spd"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div><label class="fl" for="dir">Arah</label><select id="dir"><option value="1">Normal</option><option value="0">Terbalik</option></select></div>
+     </div>
+     <label class="fl tsplonly"><input type="checkbox" id="inv"> Balik hitam-putih (kalau hasilnya jadi negatif)</label>
+     <p class="sub" style="margin:8px 0 0">Antrean maksimal: berapa halaman yang boleh menunggu di antrean Windows sekaligus. Makin kecil, makin sedikit yang tercetak setelah Cancel.</p>
+    </details>
+    <div class="prev"><canvas id="pv" width="10" height="10"></canvas><small id="pvt">Pratinjau hasil print</small></div>
+    <div class="acts"><button id="test" type="button">Tes print</button><button class="x" id="antr" type="button">Lihat antrean printer</button></div>
+    <div class="sum" id="sum"></div>
+    <button class="p big" id="go" type="button" disabled>Print</button>
+    <div class="acts" style="justify-content:center"><button class="x" id="chrome" type="button">Print lewat Chrome</button><button class="x" id="dlpdf" type="button">Unduh PDF</button></div>
+   </section>
+  </aside>
+ </div>
+</main>
+
+<div class="job" id="job" hidden><div class="in">
+ <div class="tx" id="jtx"></div>
+ <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+  <button class="cancel" id="jcancel" type="button">Cancel print</button>
+  <label id="jall"><input type="checkbox" id="jsemua" checked> Kosongkan juga antrean lain di printer ini</label>
+  <button class="x" id="jclose" type="button" hidden>Tutup</button>
+ </div>
+</div></div>
+
+<div class="ov" id="ov" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"><span></span></div>
+<div class="lockov" id="lkov" hidden><form class="lockc" id="lkform" autocomplete="off"><h2>Print</h2><p>Masukkan kunci aplikasi.</p><input type="password" id="lkin" placeholder="Kunci" autocomplete="current-password"><button class="p" type="submit">Buka</button><div class="err" id="lkerr"></div></form></div>
+
+<script>
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad2=n=>String(n).padStart(2,'0');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const jam=ms=>{const d=new Date(ms);return `${d.getDate()} ${BLN[d.getMonth()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;};
+const LSG=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
+const LSS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+function msg(sel,t,c){const el=$(sel);el.textContent=t||'';el.className='msg'+(c?' '+c:'');}
+function toast(t,ms,undo){const el=$('#toast');el.innerHTML=`<span>${esc(t)}</span>${undo?'<button type="button">Batalkan</button>':''}`;if(undo)el.querySelector('button').onclick=()=>{undo();el.classList.remove('show');};el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),ms||2800);}
+
+/* ================= kunci (sama dengan menu lain) ================= */
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyCpjgghDCIyRLge3o-Jx3HhdUVkG68ANhFo4lu-zBeEoEXHkWXtbou8yLV-nv3lnP6yQ/exec';
+if(!LSG('pj-kunci','')){$('#lkov').hidden=false;setTimeout(()=>$('#lkin').focus(),50);}
+$('#lkform').onsubmit=async e=>{
+ e.preventDefault();const k=$('#lkin').value.trim();if(!k)return;$('#lkerr').textContent='Memeriksa…';
+ try{const r=await(await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({aksi:'list',kunci:k})})).json();
+  if(r.kode==='PETUGAS'){LSS('pj-scan',k);location.href='cari.html';return;}
+  if(!r.ok)throw new Error(r.error||'Kunci salah.');LSS('pj-kunci',k);$('#lkov').hidden=true;}
+ catch(err){$('#lkerr').textContent=err.message;}
+};
+
+/* ================= penyimpanan file di perangkat (IndexedDB) =================
+   File dari "Tampilkan" di Convert resi dikirim lewat sini. Daftar file dan halaman yang dihapus ikut disimpan,
+   jadi kalau halaman ini dimuat ulang tidak hilang. */
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('pj-print',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function idbGet(k){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>ok(t.result);t.onerror=()=>no(t.error);});}
+async function idbSet(k,v){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok();t.onerror=()=>no(t.error);});}
+async function idbDel(k){const d=await idb();return new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>ok();t.onerror=()=>ok();});}
+
+/* ================= data ================= */
+/* FILES: [{h hash, name, bytes, doc, n}]  PAGES: [{f, p, k:'hash:p', text, resi, lab, nama, del, sel}] */
+const FILES=[],PAGES=[];
+const ST={q:'',filt:'all',lastSel:-1};
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const hashOf=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return((c^0xFFFFFFFF)>>>0).toString(36)+'_'+b.length.toString(36);};
+/* riwayat print per file: {hash:{nama,total,cetak:[{w,n,printer,status}],hal:{p:waktu}}} */
+let RIW=LSG('pr-riwayat',{});
+const simpanRiw=()=>{const ks=Object.keys(RIW);if(ks.length>300)ks.sort((a,b)=>(RIW[a].akhir||0)-(RIW[b].akhir||0)).slice(0,ks.length-300).forEach(k=>delete RIW[k]);LSS('pr-riwayat',RIW);};
+const terprint=pg=>{const r=RIW[FILES[pg.f].h];return r&&r.hal&&r.hal[pg.p];};
+
+async function unzip(bytes){
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let e=-1;
+ for(let i=bytes.length-22;i>=Math.max(0,bytes.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break;}
+ if(e<0)throw new Error('ZIP tidak valid');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[],dec=new TextDecoder();
+ for(let k=0;k<n;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const met=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=dec.decode(bytes.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(!/\.pdf$/i.test(name)||/__MACOSX/.test(name))continue;
+  const off=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=bytes.subarray(off,off+cs);
+  let data;if(met===0)data=raw.slice();else if(met===8){const st=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));data=new Uint8Array(await new Response(st).arrayBuffer());}else continue;
+  out.push({name:name.split('/').pop(),bytes:data});
+ }
+ return out;
+}
+function bacaTeks(t){
+ const s=t.replace(/\s+/g,' ');
+ const lab=(s.match(/\b([A-Z][A-Z .'-]{0,30}?) #(\d{1,4})\b/)||[]);
+ let resi=(s.match(/\bSPX[A-Z]{2}\d{6,}[A-Z]?\b/)||s.match(/\bJ[A-Z]\d{8,12}\b/)||[])[0]||'';
+ if(!resi){const n=(s.replace(/\s+/g,'').match(/(?<!\d)\d{12}(?!\d)/g)||[]).filter(x=>!/^(62|0)/.test(x));if(n.length&&/(Weight|Order|Pengirim|Penerima)/i.test(s))resi=n[0];}
+ const nama=((s.match(/Penerima\s*:?\s*([^()\d]{2,40}?)\s*(?:\(|\+|\d)/i)||[])[1]||'').trim();
+ const info=/Packer\s*:.*Jumlah Resi|Daftar Pengambilan Barang|Informasi\s*:|RESI CAMPURAN/i.test(s);
+ return{resi,lab:lab.length?`${lab[1].trim()} #${lab[2]}`:'',nama,info};
+}
+async function tambahFile(list,diam){
+ const masuk=[];
+ for(const f of list){
+  try{
+   const b=f.bytes||new Uint8Array(await f.arrayBuffer());
+   if(/\.zip$/i.test(f.name)||(b[0]===0x50&&b[1]===0x4b))(await unzip(b)).forEach(x=>masuk.push(x));
+   else masuk.push({name:f.name,bytes:b});
+  }catch(e){toast(f.name+': '+(e.message||e),4000);}
+ }
+ let tambah=0;
+ for(const m of masuk){
+  const h=hashOf(m.bytes);
+  if(FILES.some(x=>x.h===h)){if(!diam)toast(m.name+' sudah ada di daftar');continue;}
+  msg('#fm','Membaca '+m.name+'…');
+  try{
+   const doc=await pdfjsLib.getDocument({data:m.bytes.slice()}).promise;
+   const fi=FILES.length;FILES.push({h,name:m.name,bytes:m.bytes,doc,n:doc.numPages});
+   for(let p=1;p<=doc.numPages;p++){
+    let t={resi:'',lab:'',nama:'',info:false},text='';
+    try{const tc=await(await doc.getPage(p)).getTextContent();text=tc.items.map(i=>i.str).join(' ');t=bacaTeks(text);}catch(e){}
+    PAGES.push({f:fi,p,k:h+':'+p,text:text.toLowerCase().replace(/\s+/g,' '),resi:t.resi,lab:t.lab,nama:t.nama,info:t.info,del:false,sel:false});
+    if(p%20===0){msg('#fm',`Membaca ${m.name}: ${p}/${doc.numPages}…`);await sleep(0);}
+   }
+   tambah++;
+  }catch(e){toast(m.name+' tidak bisa dibaca: '+(e.message||e),4000);}
+ }
+ msg('#fm','');
+ if(tambah){await simpanSesi();render();cekSudahPrint();}
+}
+/* sesi: daftar file (disimpan per hash) + halaman yang dihapus */
+async function simpanSesi(){
+ try{
+  for(const F of FILES)if(!F.disimpan){await idbSet('file:'+F.h,{name:F.name,bytes:F.bytes});F.disimpan=true;}
+  await idbSet('sesi',{files:FILES.map(F=>F.h),del:PAGES.filter(p=>p.del).map(p=>p.k)});
+ }catch(e){}
+}
+async function muatSesi(){
+ const dari=new URLSearchParams(location.search).get('dari');
+ if(dari){   /* dari tombol Tampilkan di Convert resi */
+  msg('#fm','Mengambil file dari Convert resi…');
+  let k=null;for(let i=0;i<60&&!k;i++){k=await idbGet('kirim:'+dari).catch(()=>null);if(!k)await sleep(250);}
+  history.replaceState(null,'',location.pathname);
+  if(k&&k.files&&k.files.length){
+   await idbDel('kirim:'+dari);
+   FILES.length=0;PAGES.length=0;
+   await tambahFile(k.files.map(f=>({name:f.name,bytes:f.bytes})),true);
+   return;
+  }
+  msg('#fm','File dari Convert resi tidak ditemukan. Tekan Tampilkan lagi, atau upload filenya di sini.','w');
+ }
+ const s=await idbGet('sesi').catch(()=>null);
+ if(!s||!s.files||!s.files.length)return render();
+ const fs=[];for(const h of s.files){const f=await idbGet('file:'+h).catch(()=>null);if(f)fs.push(f);}
+ await tambahFile(fs,true);
+ const del=new Set(s.del||[]);PAGES.forEach(p=>{if(del.has(p.k))p.del=true;});
+ FILES.forEach(F=>F.disimpan=true);
+ render();
+}
+function cekSudahPrint(){
+ const sudah=FILES.filter(F=>RIW[F.h]&&RIW[F.h].cetak&&RIW[F.h].cetak.length);
+ if(!sudah.length)return;
+ bukaDialog(`<h3>Sudah pernah di-print</h3><p class="sub">File ini pernah di-print sebelumnya:</p><ul>${sudah.map(F=>{const c=RIW[F.h].cetak[RIW[F.h].cetak.length-1];return`<li><b>${esc(F.name)}</b>: ${jam(c.w)} · ${c.n} halaman ke ${esc(c.printer)}${c.status==='batal'?' (dibatalkan di tengah)':''}</li>`;}).join('')}</ul><p class="sub">Halaman yang sudah terkirim ke printer diberi tanda <span class="tag ok">✓ terprint</span>.</p><div class="ft"><button class="p" type="button" data-x>Oke</button></div>`);
+}
+
+/* ================= tampilan halaman ================= */
+const cocok=(pg,q)=>{
+ if(!q)return true;
+ const g=PAGES.indexOf(pg)+1;
+ if(/^\d{1,4}$/.test(q))return g===+q||pg.text.includes(q);
+ if(/#\s*\d+$/.test(q))return !!pg.lab&&pg.lab.toLowerCase().replace(/\s*#\s*/,' #')===q.replace(/\s*#\s*/,' #');   /* "NITA #3" harus persis, bukan #30 */
+ return pg.text.includes(q)||(pg.lab&&pg.lab.toLowerCase().includes(q));
+};
+function tampil(){
+ const q=ST.q.trim().toLowerCase().replace(/\s+/g,' ');
+ return PAGES.filter(pg=>{
+  if(ST.filt==='del')return pg.del&&cocok(pg,q);
+  if(pg.del)return false;
+  if(ST.filt==='sel'&&!pg.sel)return false;
+  if(ST.filt==='done'&&!terprint(pg))return false;
+  if(ST.filt==='todo'&&terprint(pg))return false;
+  if(ST.filt==='info'&&!pg.info)return false;
+  return cocok(pg,q);
+ });
+}
+const aktif=()=>PAGES.filter(p=>!p.del);
+const akanPrint=()=>{const a=aktif(),s=a.filter(p=>p.sel);return s.length?s:a;};
+let IO=null;
+function render(){
+ const a=aktif(),del=PAGES.length-a.length,sel=a.filter(p=>p.sel).length;
+ $('#ftot').textContent=`${a.length} halaman${del?` · ${del} dihapus`:''}`;
+ $('#flist').innerHTML=FILES.map((F,i)=>{const r=RIW[F.h],c=r&&r.cetak&&r.cetak[r.cetak.length-1];const n=PAGES.filter(p=>p.f===i&&!p.del).length;
+  return`<li><span class="nm" title="${esc(F.name)}">${esc(F.name)}</span><span class="tag">${n}/${F.n} hal</span>${c?`<span class="tag ${c.status==='batal'?'warn':'ok'}">${c.status==='batal'?'Dibatalkan':'Sudah di-print'} ${jam(c.w)}</span>`:''}<button class="x" type="button" data-rmf="${i}">Hapus file</button></li>`;}).join('');
+ $('#fsub').hidden=!!FILES.length;
+ const done=a.filter(terprint).length,info=a.filter(p=>p.info).length;
+ const C=[['all','Semua',a.length],['sel','Dipilih',sel],['todo','Belum di-print',a.length-done],['done','Sudah di-print',done],['info','Halaman info',info],['del','Dihapus',del]].filter(c=>c[0]==='all'||c[2]||ST.filt===c[0]);
+ $('#chips').innerHTML=C.map(c=>`<button type="button" data-f="${c[0]}" aria-pressed="${ST.filt===c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('');
+ $('#seln').textContent=`${sel} dipilih`;$('#seldel').disabled=!sel;
+ $('#seldel').textContent=ST.filt==='del'?'Kembalikan yang dipilih':'Hapus yang dipilih';
+ const v=tampil();
+ $('#empty').hidden=!!v.length;$('#empty').textContent=PAGES.length?(ST.q?'Tidak ada halaman yang cocok.':'Tidak ada halaman di sini.'):'Belum ada halaman. Tambahkan file resi dulu.';
+ const q=ST.q.trim();
+ $('#grid').innerHTML=v.slice(0,1500).map(pg=>{const g=PAGES.indexOf(pg),t=terprint(pg);
+  return`<div class="pg${pg.sel?' sel':''}${pg.del?' del':''}${q?' hit':''}" data-g="${g}"><div class="th" data-th="${g}"><span>hal ${g+1}</span></div><span class="ck">✓</span><button class="rm" type="button" data-rm="${g}" title="${pg.del?'Kembalikan':'Hapus halaman ini'}" aria-label="${pg.del?'Kembalikan':'Hapus'}">${pg.del?'↺':'🗑'}</button>
+  <div class="bd">${t?`<span class="tag ok" title="Terkirim ke printer ${jam(t)}">✓ terprint</span>`:''}${pg.info?'<span class="tag blue">info</span>':''}</div>
+  <div class="cap"><b>#${g+1}</b>${pg.lab?` · ${esc(pg.lab)}`:''}<span class="r">${esc(pg.resi||pg.nama||FILES[pg.f].name)}</span>${FILES.length>1?`<span>${esc(FILES[pg.f].name.slice(0,22))} · hal ${pg.p}</span>`:''}</div></div>`;}).join('');
+ if(IO)IO.disconnect();
+ IO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){IO.unobserve(e.target);thumb(+e.target.dataset.th,e.target);}}),{rootMargin:'400px'});
+ $$('#grid [data-th]').forEach(el=>IO.observe(el));
+ ringkas();
+}
+const TH=new Map();
+async function thumb(g,box){
+ const pg=PAGES[g];if(!pg)return;
+ try{
+  let url=TH.get(pg.k);
+  if(!url){
+   const page=await FILES[pg.f].doc.getPage(pg.p),v1=page.getViewport({scale:1}),sc=300/v1.height,vp=page.getViewport({scale:sc});
+   const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+   await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+   url=c.toDataURL('image/jpeg',.7);TH.set(pg.k,url);
+  }
+  box.innerHTML=`<img src="${url}" alt="" style="width:100%;height:100%;object-fit:contain">`;
+ }catch(e){box.innerHTML='<span>gagal</span>';}
+}
+$('#chips').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;ST.filt=b.dataset.f;render();};
+let qT=0;$('#q').oninput=()=>{clearTimeout(qT);$('#qx').hidden=!$('#q').value;qT=setTimeout(()=>{ST.q=$('#q').value;render();},180);};
+$('#q').onkeydown=e=>{if(e.key==='Enter'){ST.q=$('#q').value;render();const v=tampil();if(v.length===1)lihat(PAGES.indexOf(v[0]));}};
+$('#qx').onclick=()=>{$('#q').value='';ST.q='';$('#qx').hidden=true;render();};
+$('#grid').onclick=e=>{
+ const rm=e.target.closest('[data-rm]');
+ if(rm){const g=+rm.dataset.rm;hapusHal([g],!PAGES[g].del);return;}
+ const c=e.target.closest('[data-g]');if(!c)return;const g=+c.dataset.g;
+ if(e.target.closest('.ck')||e.ctrlKey||e.metaKey||e.shiftKey){
+  if(e.shiftKey&&ST.lastSel>=0){const v=tampil().map(p=>PAGES.indexOf(p)),a=v.indexOf(ST.lastSel),b=v.indexOf(g);if(a>=0&&b>=0){const[x,y]=a<b?[a,b]:[b,a];v.slice(x,y+1).forEach(i=>PAGES[i].sel=true);}}
+  else PAGES[g].sel=!PAGES[g].sel;
+  ST.lastSel=g;render();return;
+ }
+ lihat(g);
+};
+function hapusHal(gs,hapus){
+ gs.forEach(g=>{PAGES[g].del=hapus;if(hapus)PAGES[g].sel=false;});
+ simpanSesi();render();
+ toast(hapus?`${gs.length} halaman dihapus dari print`:`${gs.length} halaman dikembalikan`,4500,()=>{gs.forEach(g=>PAGES[g].del=!hapus);simpanSesi();render();});
+}
+$('#selall').onclick=()=>{tampil().forEach(p=>p.sel=true);render();};
+$('#selnone').onclick=()=>{PAGES.forEach(p=>p.sel=false);render();};
+$('#seldel').onclick=()=>{const gs=PAGES.map((p,i)=>p.sel&&(ST.filt==='del'?p.del:!p.del)?i:-1).filter(i=>i>=0);if(!gs.length)return;hapusHal(gs,ST.filt!=='del');PAGES.forEach(p=>p.sel=false);render();};
+$('#rng').onkeydown=e=>{
+ if(e.key!=='Enter')return;
+ const ns=new Set();String($('#rng').value).split(/[,;\s]+/).forEach(t=>{const m=/^(\d+)(?:-(\d+))?$/.exec(t);if(!m)return;let a=+m[1],b=+(m[2]||m[1]);if(a>b)[a,b]=[b,a];for(let i=a;i<=b&&i<=PAGES.length;i++)ns.add(i-1);});
+ PAGES.forEach((p,i)=>{p.sel=ns.has(i)&&!p.del;});
+ render();toast(`${[...ns].filter(i=>PAGES[i]&&!PAGES[i].del).length} halaman dipilih`);
+};
+$('#flist').onclick=async e=>{
+ const b=e.target.closest('[data-rmf]');if(!b)return;const fi=+b.dataset.rmf;
+ if(!confirm(`Hapus file "${FILES[fi].name}" dari daftar print?`))return;
+ const h=FILES[fi].h;FILES.splice(fi,1);
+ for(let i=PAGES.length-1;i>=0;i--){if(PAGES[i].f===fi)PAGES.splice(i,1);else if(PAGES[i].f>fi)PAGES[i].f--;}
+ await idbDel('file:'+h);await simpanSesi();render();
+};
+function pasangDrop(drop,inp,fn){
+ drop.onclick=()=>inp.click();drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click();}};
+ inp.onchange=()=>{const f=[...inp.files];inp.value='';if(f.length)fn(f);};
+ ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on');}));
+ ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on');}));
+ drop.addEventListener('drop',e=>{const f=[...e.dataTransfer.files];if(f.length)fn(f);});
+}
+pasangDrop($('#dz'),$('#fi'),f=>tambahFile(f));
+
+/* ================= dialog ================= */
+function bukaDialog(html){$('#dlg').innerHTML=html;$('#ov').hidden=false;$$('#dlg [data-x]').forEach(b=>b.onclick=tutupDialog);}
+function tutupDialog(){$('#ov').hidden=true;$('#dlg').innerHTML='';}
+$('#ov').onclick=e=>{if(e.target===$('#ov'))tutupDialog();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)tutupDialog();});
+async function lihat(g){
+ const pg=PAGES[g];if(!pg)return;
+ bukaDialog(`<h3>Halaman #${g+1}${pg.lab?' · '+esc(pg.lab):''}</h3><p class="sub" style="margin:0 0 10px">${esc(FILES[pg.f].name)} · hal ${pg.p}${pg.resi?' · resi '+esc(pg.resi):''}${terprint(pg)?' · <span class="tag ok">terkirim ke printer '+jam(terprint(pg))+'</span>':''}</p>
+  <div class="two"><div><small>Halaman asli</small><canvas id="lv1"></canvas></div><div><small>Hasil print (${esc(ukuranTeks())})</small><canvas id="lv2"></canvas></div></div>
+  <div class="ft"><button type="button" class="x" id="lvfrom">Pilih dari sini sampai akhir</button><button type="button" id="lvdel">${pg.del?'Kembalikan':'Hapus halaman ini'}</button><button type="button" id="lvsel">${pg.sel?'Batal pilih':'Pilih'}</button><button class="p" type="button" data-x>Tutup</button></div>`);
+ $('#lvdel').onclick=()=>{tutupDialog();hapusHal([g],!pg.del);};
+ $('#lvsel').onclick=()=>{pg.sel=!pg.sel;tutupDialog();render();};
+ $('#lvfrom').onclick=()=>{PAGES.forEach((p,i)=>p.sel=i>=g&&!p.del);tutupDialog();ST.filt='sel';render();toast(`${PAGES.filter(p=>p.sel).length} halaman dipilih (#${g+1} sampai akhir)`);};
+ const page=await FILES[pg.f].doc.getPage(pg.p),v1=page.getViewport({scale:1}),vp=page.getViewport({scale:700/v1.height});
+ const c1=$('#lv1');if(!c1)return;c1.width=vp.width;c1.height=vp.height;
+ await page.render({canvasContext:c1.getContext('2d'),viewport:vp}).promise;
+ const lc=await renderLabel(pg,setNow(),true);const c2=$('#lv2');if(!c2)return;c2.width=lc.width;c2.height=lc.height;c2.getContext('2d').drawImage(lc,0,0);
+}
+
+/* ================= pengaturan print (disimpan per printer) ================= */
+const PAPERS=[['100x150','100 × 150 mm (4×6 inci)'],['100x100','100 × 100 mm'],['100x75','100 × 75 mm'],['76x130','76 × 130 mm'],['80x100','80 × 100 mm'],['105x148','A6 (105 × 148 mm)'],['148x210','A5 (148 × 210 mm)'],['210x297','A4 (210 × 297 mm)'],['custom','Ukuran lain…']];
+$('#paper').innerHTML=PAPERS.map(p=>`<option value="${p[0]}">${p[1]}</option>`).join('');
+$('#den').innerHTML=Array.from({length:16},(_,i)=>`<option value="${i}">${i}</option>`).join('');
+const DEF={mode:'tspl',lebar:100,tinggi:150,gap:2,dpi:203,kepekatan:8,kecepatan:4,arah:1,balik:false,ambang:160,kertasDriver:false,salinan:1,antrean:2,fit:'pas',rot:'auto',skala:100,margin:0,ox:0,oy:0};
+let SET=LSG('pr-set',{});
+const curPrinter=()=>$('#pr').value||LSG('pr-printer','');
+function setNow(){return Object.assign({},DEF,SET[curPrinter()]||SET['']||{});}
+function tulisForm(){
+ const s=setNow(),pv=`${s.lebar}x${s.tinggi}`;
+ $('#mode').value=s.mode;$('#paper').value=PAPERS.some(p=>p[0]===pv)?pv:'custom';
+ $('#pw').value=s.lebar;$('#ph').value=s.tinggi;$('#gap').value=s.gap;$('#dpi').value=s.dpi;$('#den').value=s.kepekatan;$('#spd').value=s.kecepatan;$('#dir').value=s.arah;
+ $('#inv').checked=!!s.balik;$('#amb').value=s.ambang;$('#kdrv').checked=!!s.kertasDriver;$('#cop').value=s.salinan;$('#que').value=s.antrean;
+ $('#fit').value=s.fit;$('#rot').value=s.rot;$('#skl').value=s.skala;$('#mrg').value=s.margin;$('#ox').value=s.ox;$('#oy').value=s.oy;
+ formUi();
+}
+function bacaForm(){
+ const n=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)?v:d;};
+ const s={mode:$('#mode').value,lebar:n('#pw',100),tinggi:n('#ph',150),gap:n('#gap',2),dpi:+$('#dpi').value||203,kepekatan:+$('#den').value,kecepatan:+$('#spd').value,arah:+$('#dir').value,
+  balik:$('#inv').checked,ambang:+$('#amb').value||160,kertasDriver:$('#kdrv').checked,salinan:Math.max(1,Math.min(20,Math.round(n('#cop',1)))),antrean:+$('#que').value||2,
+  fit:$('#fit').value,rot:$('#rot').value,skala:n('#skl',100),margin:n('#mrg',0),ox:n('#ox',0),oy:n('#oy',0)};
+ SET[curPrinter()]=s;LSS('pr-set',SET);return s;
+}
+function formUi(){
+ const t=$('#mode').value==='tspl';
+ $$('.tsplonly').forEach(el=>el.hidden=!t);$$('.drvonly').forEach(el=>el.hidden=t);
+ $('#custom').hidden=$('#paper').value!=='custom';$('#sklw').style.visibility=$('#fit').value==='skala'?'visible':'hidden';
+}
+const ukuranTeks=()=>{const s=setNow();return `${s.lebar}×${s.tinggi} mm`;};
+$('#paper').onchange=()=>{const v=$('#paper').value;if(v!=='custom'){const[a,b]=v.split('x');$('#pw').value=a;$('#ph').value=b;}formUi();bacaForm();preview();ringkas();};
+$$('#mode,#pw,#ph,#gap,#dpi,#den,#spd,#dir,#inv,#amb,#kdrv,#cop,#que,#fit,#rot,#skl,#mrg,#ox,#oy').forEach(el=>el.addEventListener('change',()=>{formUi();bacaForm();preview();ringkas();}));
+
+/* gambar satu halaman seukuran kertas (titik printer), hitam di atas putih */
+async function renderLabel(pg,s,cepat){
+ const dpi=cepat?Math.min(s.dpi,150):s.dpi,mm=dpi/25.4;
+ const W=Math.max(8,Math.round(s.lebar*mm)),H=Math.max(8,Math.round(s.tinggi*mm));
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);
+ const page=await FILES[pg.f].doc.getPage(pg.p),v0=page.getViewport({scale:1});
+ const pw=v0.width*25.4/72,ph=v0.height*25.4/72;
+ let rot=s.rot==='auto'?((pw>ph)!==(s.lebar>s.tinggi)?90:0):+s.rot;
+ const sw=rot%180?ph:pw,sh=rot%180?pw:ph;
+ const aw=s.lebar-2*s.margin,ah=s.tinggi-2*s.margin;
+ let k=s.fit==='asli'?1:s.fit==='skala'?s.skala/100:Math.min(aw/sw,ah/sh);
+ const vp=page.getViewport({scale:k*dpi/72,rotation:(v0.rotation||0)+rot});
+ const t=document.createElement('canvas');t.width=Math.round(vp.width);t.height=Math.round(vp.height);
+ const tx=t.getContext('2d');tx.fillStyle='#fff';tx.fillRect(0,0,t.width,t.height);
+ await page.render({canvasContext:tx,viewport:vp,intent:'print'}).promise;
+ x.drawImage(t,Math.round((W-t.width)/2+s.ox*mm),Math.round((H-t.height)/2+s.oy*mm));
+ return c;
+}
+function hitamPutih(c,amb){
+ const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;
+ for(let i=0;i<p.length;i+=4){const v=(p[i]*299+p[i+1]*587+p[i+2]*114)/1000<amb?0:255;p[i]=p[i+1]=p[i+2]=v;}
+ x.putImageData(d,0,0);return c;
+}
+let pvT=0;
+function preview(){
+ clearTimeout(pvT);pvT=setTimeout(async()=>{
+  const pg=akanPrint()[0];const cv=$('#pv');
+  if(!pg){cv.width=cv.height=10;$('#pvt').textContent='Pratinjau hasil print';return;}
+  const s=setNow(),c=hitamPutih(await renderLabel(pg,s,true),s.ambang);
+  cv.width=c.width;cv.height=c.height;cv.getContext('2d').drawImage(c,0,0);
+  $('#pvt').textContent=`Pratinjau #${PAGES.indexOf(pg)+1} · ${s.lebar}×${s.tinggi} mm`;
+ },250);
+}
+function ringkas(){
+ const a=aktif(),sel=a.filter(p=>p.sel).length,list=akanPrint(),s=setNow();
+ const sudah=list.filter(terprint).length;
+ $('#sum').innerHTML=list.length?`Akan di-print: <b>${list.length} halaman</b> ${sel?'(yang dipilih)':'(semua)'}${s.salinan>1?` × ${s.salinan} salinan`:''}<br><span style="color:var(--mute);font-size:13px">${esc(curPrinter()||'printer belum dipilih')} · ${s.lebar}×${s.tinggi} mm${sudah?` · <span style="color:var(--warn)">${sudah} sudah pernah di-print</span>`:''}</span>`:'Belum ada halaman untuk di-print.';
+ $('#go').disabled=!list.length||!HELPER.ok||!curPrinter()||!!JOB.id;
+ $('#go').textContent=list.length?`Print ${list.length} halaman`:'Print';
+ preview();
+}
+
+/* ================= program Paket Jajan Print (PaketJajanPrint.exe) ================= */
+const HELPER={url:'http://127.0.0.1:17777',ok:false,versi:'',printers:[]};
+async function hp(path,opt){
+ const r=await fetch(HELPER.url+path,Object.assign({cache:'no-store'},opt||{}));
+ const j=await r.json().catch(()=>({ok:false,error:'Jawaban program tidak valid.'}));
+ if(!j.ok&&!opt?.biar)throw new Error(j.error||'Gagal.');
+ return j;
+}
+async function hubungkan(){
+ const c=$('#conn');
+ try{
+  const s=await hp('/status');HELPER.ok=true;HELPER.versi=s.versi;
+  c.className='conn ok';c.querySelector('span').textContent='Terhubung ke Paket Jajan Print '+s.versi;$('#help').hidden=true;
+  await muatPrinter();
+ }catch(e){
+  HELPER.ok=false;c.className='conn bad';c.querySelector('span').textContent='Program Paket Jajan Print belum terhubung';$('#help').hidden=false;
+  $('#pr').innerHTML='<option value="">(belum terhubung)</option>';$('#pstat').textContent='';
+ }
+ ringkas();
+}
+async function muatPrinter(){
+ const r=await hp('/printers');HELPER.printers=r.printers||[];
+ const last=LSG('pr-printer','');
+ const P=HELPER.printers,pilih=P.some(p=>p.nama===last)?last:((P.find(p=>/xprinter|xp-\d/i.test(p.nama))||P.find(p=>/thermal|label/i.test(p.nama))||P.find(p=>p.default)||P[0]||{}).nama||'');
+ $('#pr').innerHTML=HELPER.printers.length?HELPER.printers.map(p=>`<option value="${esc(p.nama)}"${p.nama===pilih?' selected':''}>${esc(p.nama)}${p.default?' (default)':''}</option>`).join(''):'<option value="">Tidak ada printer terpasang</option>';
+ LSS('pr-printer',pilih);statusPrinter();tulisForm();
+}
+function statusPrinter(){
+ const p=HELPER.printers.find(x=>x.nama===curPrinter());
+ const el=$('#pstat');if(!p){el.textContent='';return;}
+ const bad=p.status&(0x2|0x8|0x10|0x40|0x80|0x1);
+ el.className='pstat'+(bad?' bad':'');el.textContent=`Status: ${p.statusTeks}${p.jobs?` · ${p.jobs} job di antrean`:''}${p.driver?' · '+p.driver:''}`;
+}
+$('#pr').onchange=()=>{LSS('pr-printer',$('#pr').value);if(!SET[$('#pr').value]){const s=Object.assign({},setNow());if(!/xprinter|thermal|label|xp-|tsc|zebra|godex/i.test($('#pr').value))Object.assign(s,{mode:'driver',lebar:210,tinggi:297});SET[$('#pr').value]=s;LSS('pr-set',SET);}tulisForm();statusPrinter();ringkas();};
+$('#prref').onclick=()=>hubungkan();
+$('#recon').onclick=()=>hubungkan();
+setInterval(()=>{if(!JOB.id&&document.visibilityState==='visible'){if(HELPER.ok)hp('/printers').then(r=>{HELPER.printers=r.printers||[];statusPrinter();}).catch(()=>hubungkan());else hubungkan();}},8000);
+
+/* ================= print ================= */
+const JOB={id:'',batal:false,list:[],printer:'',poll:0,file:{},status:null};
+async function mulaiPrint(list,nama,uji){
+ if(JOB.id||!list.length)return;
+ const s=bacaForm(),printer=curPrinter();
+ if(!uji){
+  const sudah=list.filter(terprint);
+  if(sudah.length){
+   const fs=[...new Set(sudah.map(p=>p.f))].map(f=>{const c=RIW[FILES[f].h].cetak.slice(-1)[0];return`• ${FILES[f].name}: ${c?jam(c.w):''}`;}).join('\n');
+   if(!confirm(`${sudah.length} dari ${list.length} halaman sudah pernah di-print:\n${fs}\n\nPrint lagi?`))return;
+  }
+ }
+ const p=HELPER.printers.find(x=>x.nama===printer);
+ if(p&&(p.status&(0x2|0x8|0x10|0x80))&&!confirm(`Printer "${printer}" sedang: ${p.statusTeks}.\nTetap kirim?`))return;
+ let r;
+ try{r=await hp('/job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({printer,mode:s.mode,nama,total:list.length,
+  set:{lebar:s.lebar,tinggi:s.tinggi,gap:s.gap,dpi:s.dpi,kepekatan:s.kepekatan,kecepatan:s.kecepatan,arah:s.arah,balik:s.balik,ambang:s.ambang,kertasDriver:s.kertasDriver,salinan:s.salinan,antrean:s.antrean}})});}
+ catch(e){toast('Tidak bisa mulai print: '+e.message,5000);hubungkan();return;}
+ Object.assign(JOB,{id:r.id,batal:false,list,printer,uji:!!uji,status:null,w:Date.now(),selesai:false});
+ $('#job').hidden=false;$('#jcancel').hidden=false;$('#jall').hidden=false;$('#jclose').hidden=true;$('#jcancel').disabled=false;
+ tampilJob();ringkas();
+ JOB.poll=setInterval(pollJob,600);
+ /* kirim halaman satu per satu: gambar dibuat di sini, program yang mengirim ke printer */
+ for(let i=0;i<list.length;i++){
+  if(JOB.batal)break;
+  const pg=list[i];
+  try{
+   const c=uji?await labelTes(s):await renderLabel(pg,s,false);
+   const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+   if(JOB.batal)break;
+   const lb=uji?'TES':(pg.resi||pg.lab||'');
+   const rr=await fetch(`${HELPER.url}/job/${JOB.id}/halaman?i=${uji?0:PAGES.indexOf(pg)}&label=${encodeURIComponent(lb)}`,{method:'POST',headers:{'Content-Type':'image/png'},body:blob}).then(x=>x.json());
+   if(!rr.ok)break;
+  }catch(e){toast('Gagal mengirim halaman: '+(e.message||e),5000);break;}
+ }
+ if(!JOB.batal)hp(`/job/${JOB.id}/lengkap`,{method:'POST',biar:true}).catch(()=>{});
+}
+async function pollJob(){
+ if(!JOB.id)return;
+ let r;try{r=await hp('/job/'+JOB.id,{biar:true});}catch(e){return;}
+ if(!r.ok)return;
+ JOB.status=r;catatTerkirim(r);tampilJob();
+ if(r.state!=='jalan')selesaiJob(r);
+}
+/* halaman yang sudah keluar dari antrean Windows = sudah sampai ke printer: ditandai "terprint" */
+function catatTerkirim(r){
+ if(JOB.uji)return;
+ (r.halaman||[]).forEach(h=>{
+  if(h.status!=='terkirim')return;const pg=PAGES[h.i];if(!pg)return;
+  const F=FILES[pg.f],R=RIW[F.h]||(RIW[F.h]={nama:F.name,total:F.n,cetak:[],hal:{}});
+  if(!R.hal[pg.p]||R.hal[pg.p]<JOB.w){R.hal[pg.p]=Date.now();R.akhir=Date.now();}
+ });
+ simpanRiw();
+}
+function tampilJob(){
+ const r=JOB.status,n=JOB.list.length,kir=r?r.terkirim:0,ant=r?r.antre:0,dit=r?r.diterima:0;
+ const last=r?[...r.halaman].reverse().find(h=>h.status==='terkirim'):null;
+ const lp=last&&!JOB.uji?PAGES[last.i]:null;
+ let judul=`Mengirim ke ${esc(JOB.printer)}: <b>${kir} / ${n}</b> halaman sampai di printer`;
+ if(r&&r.state==='selesai')judul=`<b>Selesai.</b> ${kir} halaman terkirim ke ${esc(JOB.printer)}.`;
+ if(r&&r.state==='batal')judul=`<b>Dibatalkan.</b> ${kir} halaman sempat terkirim ke printer, sisanya dihapus dari antrean.`;
+ if(r&&r.state==='gagal')judul=`<b>Gagal:</b> ${esc(r.error||'')}`;
+ const warn=r&&(r.jobStatus||(/error|macet|habis|offline|dijeda|perlu/.test(r.printerStatus||'')?r.printerStatus:''));
+ $('#jtx').innerHTML=`${judul}${r&&r.state==='jalan'?` · ${ant} di antrean · ${Math.max(0,dit-kir-ant)} disiapkan`:''}
+  ${lp?`<br>Terakhir terkirim: <b>#${last.i+1}</b>${lp.lab?' · '+esc(lp.lab):''}${lp.resi?' · '+esc(lp.resi):''}`:''}
+  ${warn&&r.state==='jalan'?`<br><span class="warn">Printer: ${esc(warn)}. Kalau macet, tekan Cancel print.</span>`:''}
+  ${r&&r.state==='batal'?'<br>Cek resi terakhir yang keluar dari printer, lalu cari nomornya di atas untuk print ulang dari situ.':''}
+  <div class="bars"><div class="bar"><i class="q" style="width:${n?(kir+ant)/n*100:0}%"></i></div><div class="bar" style="background:transparent"><i style="width:${n?kir/n*100:0}%"></i></div></div>`;
+}
+function selesaiJob(r){
+ if(JOB.selesai)return;JOB.selesai=true;
+ clearInterval(JOB.poll);
+ if(!JOB.uji){
+  const per={};JOB.list.forEach(pg=>{per[pg.f]=(per[pg.f]||0)+1;});
+  Object.keys(per).forEach(f=>{const F=FILES[f];if(!F)return;const R=RIW[F.h]||(RIW[F.h]={nama:F.name,total:F.n,cetak:[],hal:{}});
+   R.cetak.push({w:Date.now(),n:per[f],printer:JOB.printer,status:r.state==='selesai'?'selesai':'batal'});R.cetak=R.cetak.slice(-20);R.akhir=Date.now();});
+  simpanRiw();
+ }
+ $('#jcancel').hidden=true;$('#jall').hidden=true;$('#jclose').hidden=false;
+ const ok=r.state==='selesai';
+ JOB.id='';render();
+ if(ok&&!JOB.uji)toast('Print selesai',3500);
+}
+$('#jclose').onclick=()=>{$('#job').hidden=true;};
+$('#jcancel').onclick=async()=>{
+ if(!JOB.id)return;
+ JOB.batal=true;$('#jcancel').disabled=true;$('#jcancel').textContent='Membatalkan…';
+ try{const r=await hp(`/job/${JOB.id}/batal`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({semua:$('#jsemua').checked}),biar:true});
+  JOB.status=r;catatTerkirim(r);tampilJob();selesaiJob(r);if(r.peringatan)toast(r.peringatan,6000);}
+ catch(e){toast('Gagal membatalkan: '+e.message+'. Hapus antrean lewat Windows (Settings > Printers).',7000);}
+ $('#jcancel').textContent='Cancel print';
+};
+$('#go').onclick=()=>{const l=akanPrint();mulaiPrint(l,FILES.length===1?FILES[0].name.replace(/\.pdf$/i,''):`${FILES.length} file`);};
+$('#test').onclick=()=>{if(!HELPER.ok||!curPrinter()){toast('Hubungkan program Paket Jajan Print dulu.');return;}mulaiPrint([{}],'Tes print',true);};
+async function labelTes(s){
+ const mm=s.dpi/25.4,W=Math.round(s.lebar*mm),H=Math.round(s.tinggi*mm),c=document.createElement('canvas');c.width=W;c.height=H;
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.strokeStyle='#000';x.lineWidth=Math.max(2,mm*.6);
+ x.strokeRect(mm*1.5,mm*1.5,W-mm*3,H-mm*3);x.beginPath();x.moveTo(0,0);x.lineTo(W,H);x.moveTo(W,0);x.lineTo(0,H);x.stroke();
+ x.fillStyle='#000';x.font=`bold ${Math.round(mm*7)}px sans-serif`;x.textAlign='center';
+ x.fillText('TES PRINT',W/2,H*.3);x.font=`${Math.round(mm*4.5)}px sans-serif`;
+ x.fillText(`${s.lebar} x ${s.tinggi} mm`,W/2,H*.3+mm*8);x.fillText(curPrinter().slice(0,28),W/2,H*.3+mm*14);
+ for(let i=0;i<=s.lebar;i+=10){x.fillRect(i*mm,H-mm*8,Math.max(1,mm*.3),mm*(i%50?3:6));}
+ return c;
+}
+$('#antr').onclick=async()=>{
+ if(!HELPER.ok){toast('Program belum terhubung.');return;}
+ try{
+  const r=await hp('/antrean?printer='+encodeURIComponent(curPrinter()));
+  bukaDialog(`<h3>Antrean printer ${esc(curPrinter())}</h3>${r.jobs.length?`<ul>${r.jobs.map(j=>`<li>${esc(j.dokumen)} <span class="tag">${esc(j.statusTeks)}</span></li>`).join('')}</ul>`:'<p class="sub">Antrean kosong.</p>'}
+   <div class="ft">${r.jobs.length?'<button class="d" type="button" id="kos">Kosongkan antrean</button>':''}<button class="p" type="button" data-x>Tutup</button></div>`);
+  const k=$('#kos');if(k)k.onclick=async()=>{if(!confirm('Hapus semua job di antrean printer ini? Termasuk print dari aplikasi lain.'))return;const x=await hp('/kosongkan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({printer:curPrinter()})});tutupDialog();toast(`${x.dihapus} job dihapus dari antrean`);muatPrinter();};
+ }catch(e){toast(e.message,4000);}
+};
+
+/* cadangan tanpa program: gabung halaman jadi satu PDF lalu print lewat Chrome / unduh */
+async function pdfTerpilih(){
+ const list=akanPrint(),out=await PDFLib.PDFDocument.create(),cache={};
+ for(const pg of list){const src=cache[pg.f]||(cache[pg.f]=await PDFLib.PDFDocument.load(FILES[pg.f].bytes,{ignoreEncryption:true}));const[cp]=await out.copyPages(src,[pg.p-1]);out.addPage(cp);}
+ return new Blob([await out.save()],{type:'application/pdf'});
+}
+$('#chrome').onclick=async()=>{
+ if(!akanPrint().length)return;
+ const sudah=akanPrint().filter(terprint).length;
+ if(sudah&&!confirm(`${sudah} halaman sudah pernah di-print. Print lagi?`))return;
+ const url=URL.createObjectURL(await pdfTerpilih()),f=document.createElement('iframe');
+ f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0';f.src=url;document.body.appendChild(f);
+ f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){window.open(url,'_blank');}};
+ setTimeout(()=>{f.remove();URL.revokeObjectURL(url);},10*60000);
+};
+$('#dlpdf').onclick=async()=>{if(!akanPrint().length)return;const a=document.createElement('a');a.href=URL.createObjectURL(await pdfTerpilih());a.download=`Print_${akanPrint().length}hal.pdf`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);};
+
+addEventListener('beforeunload',e=>{if(JOB.id){e.preventDefault();e.returnValue='';}});
+tulisForm();
+muatSesi();
+hubungkan();
+if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
