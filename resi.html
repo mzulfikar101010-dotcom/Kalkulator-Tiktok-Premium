@@ -147,6 +147,13 @@ button.done::after,a.dlb.ck::after{content:"\2713";margin-left:8px;color:var(--o
 button.p.done::after{color:#b7f0c8}
 .dirrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line-2);flex-wrap:wrap}
 .dirrow .dtx{flex:1;min-width:180px}.dirrow .dtx b{display:block;font-size:13.5px}.dirrow .dtx span{color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
+.katagrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.katagrid label{display:block;font-weight:600;font-size:12.5px;color:var(--mute)}
+.katagrid textarea{white-space:pre;overflow-x:auto;display:block;width:100%;margin-top:4px;font:13.5px/1.45 "Roboto Mono",ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:10px;resize:vertical;box-sizing:border-box}
+@media(max-width:640px){.katagrid{grid-template-columns:1fr}}
+#kprev{margin-top:10px;font-size:13px;line-height:1.5}
+#kprev b{display:block;margin-top:6px}
+#kprev span{color:var(--mute)}
 </style>
 <script>/* perangkat petugas scan (tanpa kunci admin) langsung ke menu Cari Resi */try{if(!JSON.parse(localStorage.getItem('pj-kunci')||'""')&&JSON.parse(localStorage.getItem('pj-scan')||'""'))location.replace('cari.html');}catch(e){}</script>
 <link rel="stylesheet" href="tema.css">
@@ -260,8 +267,17 @@ button.p.done::after{color:#b7f0c8}
   <div class="sub" style="margin:0 0 8px">Halaman "Keterangan per paket - 2" (daftar dus dan pcs) hanya dicetak kalau jumlah paket dalam satu kelompok mencapai angka ini. Di bawahnya cukup dihitung manual.</div>
   <div class="takerow">Mulai dari <input type="number" id="setmin" min="1" max="999" style="width:90px;font-size:17px"> paket</div></div>
  <div class="setrow"><h4>Tarif gaji packer (per paket)</h4>
-  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. KG Bubble = paket yang ada catatan "KHONG GUAN JANGAN LUPA DI BUBBLE". Sabun = kelompok yang namanya ada kata "sabun", dan khusus resi Shopee: semua yang namanya tidak ada kata "jajan" (kecuali KG Bubble). Donatello/Bolu = paket yang namanya ada kata "Donatello", "Bolu Pisang Coklat", "My Star", atau "Mochi Conley".</div>
+  <div class="sub" style="margin:0 0 8px">Dipakai di halaman Informasi untuk menghitung total gaji. Produk masuk kategori mana ditentukan oleh <b>Kata kunci kategori gaji</b> di bawah.</div>
   <div class="takerow">Reguler Rp <input type="number" id="settr" min="0" style="width:90px;font-size:17px"> &nbsp;KG Bubble Rp <input type="number" id="settb" min="0" style="width:90px;font-size:17px"> &nbsp;Sabun Rp <input type="number" id="setts" min="0" style="width:90px;font-size:17px"> &nbsp;Donatello/Bolu Rp <input type="number" id="settd" min="0" style="width:90px;font-size:17px"></div></div>
+ <div class="setrow"><h4>Kata kunci kategori gaji</h4>
+  <div class="sub" style="margin:0 0 8px">Produk yang namanya memuat salah satu kata kunci masuk kategori itu. Satu kata kunci per baris. Baris diawali <b>!</b> = pengecualian. Huruf besar/kecil tidak berpengaruh, dan "coklat" juga cocok dengan "cokelat". Urutan pengecekan: Donatello/Bolu (450), Sabun, KG Bubble, lalu Reguler. Khusus Shopee: nama tanpa kata "jajan" masuk Sabun. Tersimpan di spreadsheet, jadi berlaku di semua perangkat.</div>
+  <div class="katagrid">
+   <label>Donatello/Bolu (450)<textarea id="kdon" rows="6" wrap="off" spellcheck="false"></textarea></label>
+   <label>Sabun<textarea id="ksab" rows="6" wrap="off" spellcheck="false"></textarea></label>
+   <label>KG Bubble<textarea id="kbub" rows="6" wrap="off" spellcheck="false"></textarea></label>
+  </div>
+  <div class="acts" style="margin-top:8px"><button type="button" id="ksave">Simpan kata kunci</button><button type="button" class="x" id="kreset">Kembalikan bawaan</button><span class="sub" id="kmsg" style="margin:0"></span></div>
+  <div id="kprev"></div></div>
  <div class="setrow"><h4>Database</h4>
   <div class="sub" style="margin:0 0 8px" id="setdb"></div>
   <button type="button" id="setdbref">Muat ulang database</button></div>
@@ -909,7 +925,7 @@ async function refreshDb(silent){
  if(!CONN.kunci)return false;
  DB.state='loading';updDb();
  try{
-  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);if(a.stokBatas!=null)setBatas(a.stokBatas);
+  const a=await rpcAman('list');DB.items=(a.items||[]).map(normItem);if(a.stokBatas!=null)setBatas(a.stokBatas);if(a.kataGaji)pasangKata(a.kataGaji);
   const b=await rpcAman('paketList');DB.pakets=Array.isArray(b.pakets)?b.pakets:[];
   DB.pakets.forEach(p=>{if(p.data&&p.nama)p.data.nama=p.nama;});
   LSS('pj-items',DB.items);LSS('pj-paketdb',DB.pakets);
@@ -1025,7 +1041,7 @@ async function potongStok(parts){
  try{
   const j=await rpcAman('stokUbah',{perubahan:per,ket:`Convert Print Resi: ${list.length} resi`,id:`rs_${S.sesi}_${hashStr(keys)}_${list.length}`});
   list.forEach(tandaiPotong);
-  DB.items=(j.items||[]).map(normItem);LSS('pj-items',DB.items);if(j.stokBatas!=null)setBatas(j.stokBatas);
+  DB.items=(j.items||[]).map(normItem);LSS('pj-items',DB.items);if(j.stokBatas!=null)setBatas(j.stokBatas);if(j.kataGaji)pasangKata(j.kataGaji);
   $('#cstok').hidden=true;
   return`${per.length} jenis barang dikurangi untuk ${list.length} resi`+(j.dobel?' (sudah tercatat sebelumnya, tidak dikurangi dua kali)':'')+(nd.lost.length?`; ${nd.lost.length} barang tidak ada di database barang`:'')+'.';
  }catch(e){
@@ -1237,7 +1253,7 @@ function renderDirs(){
  $('#dirrows').innerHTML=Object.keys(DIR_LABEL).map(k=>`<div class="dirrow"><div class="dtx"><b>${DIR_LABEL[k]}</b><span>${DIRS[k]?'Folder: '+esc(DIRS[k].name):(k==='zip'?'Belum dipilih (masuk ke folder Download browser)':'Belum dipilih (ikut folder ZIP)')}</span></div><div class="acts" style="margin:0"><button type="button" data-dp="${k}" ${canDir?'':'disabled'}>${DIRS[k]?'Ganti':'Pilih folder…'}</button>${DIRS[k]?`<button type="button" class="x" data-dc="${k}">Hapus</button>`:''}</div></div>`).join('');
 }
 function renderSet(){
- $('#setmin').value=CFG.minPaket;$('#settr').value=CFG.tarifReg;$('#settb').value=CFG.tarifBub;$('#setts').value=CFG.tarifSab;$('#settd').value=CFG.tarifDon;
+ tulisKata();$('#setmin').value=CFG.minPaket;$('#settr').value=CFG.tarifReg;$('#settb').value=CFG.tarifBub;$('#setts').value=CFG.tarifSab;$('#settd').value=CFG.tarifDon;
  renderDirs();
  $('#dirnote').textContent=canDir?'Browser tidak memberi tahu alamat lengkap folder, hanya namanya. Folder bisa di mana saja, termasuk flashdisk atau folder Google Drive/OneDrive di PC.':'Browser ini tidak mendukung pilih folder. Pakai Chrome atau Edge di PC. Untuk sementara file masuk ke folder Download.';
  updDb();
@@ -1246,6 +1262,28 @@ $('#setbtn').onclick=()=>{renderSet();$('#setov').classList.add('show');};
 $('#setclose').onclick=()=>$('#setov').classList.remove('show');
 $('#setov').addEventListener('click',e=>{if(e.target===$('#setov'))$('#setov').classList.remove('show');});
 $('#setmin').onchange=e=>{const n=Math.max(1,Math.min(999,Math.round(+e.target.value)||7));CFG.minPaket=n;saveCfg();e.target.value=n;S.parts.forEach(invalidate);render();};
+/* ---- kata kunci kategori gaji ---- */
+function tulisKata(){$('#kdon').value=KATA.don||'';$('#ksab').value=KATA.sab||'';$('#kbub').value=KATA.bub||'';pratinjauKata();}
+/* pratinjau: produk di file yang sedang dibuka masuk kategori apa (memakai isi kotak, walau belum disimpan) */
+function pratinjauKata(){
+ const box=$('#kprev');if(!box)return;
+ let names=[];try{const its=plan().items||[];names=[...new Set(its.flatMap(it=>it.lines&&it.lines.length?it.lines.map(l=>String(l.name||'')):[String(it.name||'')]))].filter(Boolean);}catch(e){}
+ if(!names.length){box.innerHTML='<span>Upload file resi dulu untuk melihat pratinjau produk per kategori.</span>';return;}
+ const P={don:polaKata($('#kdon').value),sab:polaKata($('#ksab').value),bub:polaKata($('#kbub').value)};
+ const g={don:[],sab:[],bub:[]};
+ names.forEach(n=>{const k=kenaKata(n,P.don)?'don':kenaKata(n,P.sab)?'sab':kenaKata(n,P.bub)?'bub':'';if(k)g[k].push(n);});
+ const L=[['don','Donatello/Bolu (450)'],['sab','Sabun'],['bub','KG Bubble']];
+ box.innerHTML=`<span>Pratinjau dari file yang dibuka (${names.length} nama produk; selain di bawah = Reguler, atau Sabun untuk Shopee tanpa kata "jajan"):</span>`+L.map(([k,l])=>`<b>${l}: ${g[k].length}</b>${g[k].length?`<span>${g[k].slice(0,12).map(esc).join(' · ')}${g[k].length>12?' · …':''}</span>`:''}`).join('');
+}
+['#kdon','#ksab','#kbub'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(pratinjauKata.t);pratinjauKata.t=setTimeout(pratinjauKata,250);}));
+$('#ksave').onclick=async()=>{
+ const k={don:$('#kdon').value.trim(),sab:$('#ksab').value.trim(),bub:$('#kbub').value.trim()};
+ pasangKata(k);$('#kmsg').textContent='Menyimpan…';
+ try{const r=await rpcAman('gajiKata',{kata:k});if(r.kataGaji)pasangKata(r.kataGaji);$('#kmsg').textContent='Tersimpan, berlaku di semua perangkat.';}
+ catch(e){$('#kmsg').textContent='Tersimpan di perangkat ini saja: '+((e&&e.message)||e).replace(/aksi tidak dikenal\.?/i,'Kode.gs belum diperbarui');}
+ try{renderCfg();}catch(e){}
+};
+$('#kreset').onclick=()=>{if(!confirm('Kembalikan kata kunci ke bawaan?'))return;KATA=Object.assign({},KATA_AWAL);tulisKata();$('#ksave').click();};
 [['#settr','tarifReg',650],['#settb','tarifBub',750],['#setts','tarifSab',250],['#settd','tarifDon',450]].forEach(([sel,key,def])=>{$(sel).onchange=e=>{const n=Math.max(0,Math.round(+e.target.value));CFG[key]=Number.isFinite(n)&&e.target.value!==''?n:def;saveCfg();e.target.value=CFG[key];};});
 $('#dirrows').addEventListener('click',async e=>{
  const pk=e.target.closest('[data-dp]'),cl=e.target.closest('[data-dc]');
@@ -1342,8 +1380,29 @@ document.addEventListener('click',e=>{
 });
 function refreshAct(o,i){if(S.parts[i]!==o)return;const pa=$('#pa-'+i);if(pa)pa.innerHTML=actHtml(o,i);}
 
-const NOTES=[{re:/khong\s*guan/i,not:/top\s*ekonomi/i,lines:['KHONG GUAN','JANGAN LUPA','DI BUBBLE']}];   /* "KHONG GUAN TOP EKONOMIS" dikecualikan: tidak perlu catatan bubble */
-const noteFor=names=>NOTES.find(n=>names.some(x=>n.re.test(x)&&!(n.not&&n.not.test(x))))||null;
+/* ===== Kata kunci kategori gaji (Pengaturan > Kata kunci kategori gaji), disimpan di spreadsheet untuk semua perangkat =====
+   Satu kata kunci per baris. Baris diawali "!" = pengecualian (nama yang memuatnya tidak masuk kategori itu).
+   Huruf besar/kecil dan spasi tidak berpengaruh; "coklat" juga cocok dengan "cokelat"/"coklat", "conley" dengan "conly". */
+const KATA_AWAL={don:'donatello\nbolu pisang coklat\nmy star\nmochi conley\ncoklat almond',sab:'sabun',bub:'khong guan\n!top ekonomis'};
+let KATA=Object.assign({},KATA_AWAL,LSG('pj-katagaji',{})||{}),POLA={};
+const polaKata=txt=>{
+ const pos=[],neg=[];
+ String(txt||'').split(/\n/).map(l=>l.trim().toLowerCase()).filter(Boolean).forEach(l=>{
+  const not=l.startsWith('!'),w=l.replace(/^!\s*/,'').trim();if(!w)return;
+  const re=w.split(/\s+/).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/^co?ke?lat$/,'co?ke?lat').replace(/^conl?e?y$/,'conl?e?y').replace(/^ekonomis$/,'ekonomi')).join('\\s*');
+  (not?neg:pos).push({re:new RegExp(re,'i'),w});
+ });
+ return{pos,neg};
+};
+const kenaKata=(n,P)=>{n=String(n||'');if(P.neg.some(x=>x.re.test(n)))return null;const k=P.pos.find(x=>x.re.test(n));return k?k.w:null;};
+function pasangKata(k){
+ if(k&&typeof k==='object')KATA=Object.assign({},KATA_AWAL,k);
+ POLA={don:polaKata(KATA.don),sab:polaKata(KATA.sab),bub:polaKata(KATA.bub)};
+ LSS('pj-katagaji',KATA);
+}
+pasangKata();
+/* catatan di label untuk KG Bubble: "<KATA> / JANGAN LUPA / DI BUBBLE" */
+const noteFor=names=>{for(const x of names){const w=kenaKata(x,POLA.bub);if(w)return{lines:[w.toUpperCase(),'JANGAN LUPA','DI BUBBLE']};}return null;};
 const MIXPP=2;   /* maksimal gambar produk per halaman info resi campuran; kalau lebih, lanjut ke halaman berikutnya */
 const imgKey=(g,pr)=>g.mix?g.ck+'#'+pr.key:pr.key;
 function thumbHtml(i,j,p,pr,key){
@@ -1544,7 +1603,7 @@ const fmtTgl=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`,fmtJam=d=>
    Sabun (nama ada "sabun"; khusus resi Shopee juga semua yang namanya tidak ada kata "jajan"),
    Donatello/Bolu (nama paket ada "Donatello" atau "Bolu Pisang Coklat", didahulukan dari kategori lain). Tiap kategori punya tarif per paket (Pengaturan).
    Kategori selain Reguler disembunyikan kalau kosong. */
-const RE_DON=/donatello|bolu\s*pisang\s*co?ke?lat|my\s*star|mochi\s*conl?e?y/i;   /* Donatello, Bolu Pisang Coklat, My Star, dan Mochi Conley: tarif gajinya sama */
+const RE_DON={test:n=>!!kenaKata(n,POLA.don)};   /* gaji 450: daftar kata kunci di Pengaturan (bawaan: Donatello, Bolu Pisang Coklat, My Star, Mochi Conley, Coklat Almond) */
 const isDonatello=g=>RE_DON.test(g.mix?g.prods.map(p=>p.name).join(' | '):((g&&g.name)||''));
 function infoTot(gs){
  const t={reg:{r:0,p:0},bub:{r:0,p:0},sab:{r:0,p:0},don:{r:0,p:0}};
@@ -1560,7 +1619,7 @@ function infoTot(gs){
  });
  return t;
 }
-const katNama=(n,sp)=>RE_DON.test(n)?'don':/sabun/i.test(n)?'sab':noteFor([n])?'bub':sp&&!/jajan/i.test(n)?'sab':'reg';   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
+const katNama=(n,sp)=>RE_DON.test(n)?'don':kenaKata(n,POLA.sab)?'sab':noteFor([n])?'bub':sp&&!/jajan/i.test(n)?'sab':'reg';   /* Khong Guan (KG bubble) tetap KG bubble walau di Shopee */
 /* paket satu resi per kategori gaji -> {per:{reg:..},best} */
 function katResi(g,it){
  const sp=it.type==='shopee',q=+it.qty||1,per={};
@@ -1808,7 +1867,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
 const packerKey=o=>o.cfg.packer.trim().toUpperCase();
 const ingatNama=()=>{try{PkHist.add(S.parts.map(o=>o.cfg.packer));}catch(e){}};   /* masuk riwayat nama packer */
 /* Kelompok resi yang nama produknya memuat "sabun" (huruf besar/kecil sama saja) dihitung terpisah dari jajan */
-const isSabun=g=>/sabun/i.test((g&&g.name)||'');
+const isSabun=g=>!!kenaKata((g&&g.name)||'',POLA.sab);
 function sabunTot(gs){const t=infoTot(gs);return{sResi:t.sab.r,sPaket:t.sab.p};}
 /* Halaman Informasi: file terpisah, 1 PDF (1 halaman) per packer, isinya total semua file milik packer itu. Tidak ikut masuk ke PDF hasil convert.
    keys (opsional): hanya packer tertentu. */

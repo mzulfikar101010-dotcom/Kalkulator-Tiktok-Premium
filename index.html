@@ -645,6 +645,7 @@
         <span id="pkSelCount">0 dipilih</span>
         <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga / potongan</button>
         <button class="mini" id="pkDupBtn" type="button" disabled>Duplikat</button>
+        <button class="mini" id="pkTtBtn" type="button" disabled title="Buat file untuk ekstensi Upload Produk TikTok">Export untuk TikTok</button>
       </div>
       <div id="pkList"></div>
     </section>
@@ -2013,7 +2014,7 @@ const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
 function segarSelBar() {
   const n = PKSEL.size;
   $("pkSelCount").textContent = n + " dipilih";
-  $("pkMassBtn").disabled = n === 0; $("pkDupBtn").disabled = n === 0;
+  $("pkMassBtn").disabled = n === 0; $("pkDupBtn").disabled = n === 0; $("pkTtBtn").disabled = n === 0;
   const tampilId = pkTampil.map(p => p.id), semua = tampilId.length > 0 && tampilId.every(id => PKSEL.has(id));
   $("pkSelAll").checked = semua;
   $("pkSelAll").disabled = !tampilId.length;
@@ -2210,6 +2211,42 @@ function renderPaketDb() {
     list.append(c);
   });
 }
+
+/* ---- Export untuk TikTok: paket yang dicentang jadi satu file untuk ekstensi "Upload Produk TikTok" ----
+   Isi per produk: foto susunan (1080x1080), nama, harga jual, berat paket. Isian lain (kategori, deskripsi, atribut,
+   stok, dll.) diambil dari template di ekstensi. */
+$("pkTtBtn").addEventListener("click", async () => {
+  const list = PAKETDB.filter(p => PKSEL.has(p.id));
+  if (!list.length) return;
+  const btn = $("pkTtBtn"), teks = btn.textContent; btn.disabled = true;
+  const produk = [], tanpaGbr = [], tanpaHarga = [], tanpaBerat = [], shopee = [];
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i], d = p.data || {}, nama = pkNama(p);
+      btn.textContent = "Membuat " + (i + 1) + "/" + list.length + "…";
+      let gambar = [];
+      try {
+        const st = await bangunStPaket(p);
+        if (st) { const r = await gambarDiBawah2MB(gambarSusunan(st, -1)); gambar = ["data:" + r.type + ";base64," + await blobKeB64(r.blob)]; }
+      } catch (e) {}
+      if (!gambar.length) tanpaGbr.push(nama);
+      if (!(Number(d.harga) > 0)) tanpaHarga.push(nama);
+      if (!(Number(d.berat) > 0)) tanpaBerat.push(nama);
+      if (p.plat === "shopee") shopee.push(nama);
+      produk.push({ id: p.id, nama, harga: Math.round(Number(d.harga) || 0), berat: Math.round(Number(d.berat) || 0), isi: (d.items || []).map(x => x.n), plat: p.plat, gambar });
+    }
+    const json = JSON.stringify({ app: "Paket Jajan", jenis: "tiktok-produk", versi: 1, dibuat: Date.now(), produk });
+    const cat = [];
+    if (tanpaGbr.length) cat.push(tanpaGbr.length + " tanpa foto");
+    if (tanpaHarga.length) cat.push(tanpaHarga.length + " tanpa harga");
+    if (tanpaBerat.length) cat.push(tanpaBerat.length + " tanpa berat");
+    if (shopee.length) cat.push(shopee.length + " paket Shopee (harganya harga Shopee)");
+    const tgl = new Date(), nm = "TikTok " + list.length + " produk " + tgl.getDate() + "-" + (tgl.getMonth() + 1) + "-" + tgl.getFullYear();
+    await kirimBerkas([{ blob: new Blob([json], { type: "application/json" }), name: namaFile(nm, ".json"), type: "application/json" }], nm, "Pilih “Simpan ke Berkas”", cat.join(", "));
+    if (cat.length) toast("File dibuat. Perhatikan: " + cat.join(", "), 7000);
+  } catch (err) { toast("Gagal membuat file: " + (err.message || err), 5000); }
+  finally { btn.textContent = teks; btn.disabled = PKSEL.size === 0; }
+});
 
 /* ---- Ubah harga jual + potongan massal untuk paket yang dicentang ---- */
 const bulat100 = (v) => Math.ceil(v / 100) * 100;
@@ -3257,7 +3294,7 @@ function sinkronGambar() {
   })();
 }
 
-/* ---- Olah gambar yang diupload: kecilkan, hapus latar putih kalau belum transparan, pangkas pinggir kosong ---- */
+/* ---- Olah gambar yang diupload: kecilkan dan pangkas pinggir kosong. Latar putih TIDAK dihapus (gambar dipakai apa adanya). ---- */
 function hapusLatarPutih(d) {
   const w = d.width, h = d.height, p = d.data, seen = new Uint8Array(w * h), st = [];
   const putih = (i) => p[i * 4] >= 232 && p[i * 4 + 1] >= 232 && p[i * 4 + 2] >= 232;
@@ -3277,13 +3314,9 @@ async function olahGambar(file) {
   const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight));
   const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
   const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height);
-  let adaTransparan = false;
-  for (let i = 3; i < d.data.length; i += 4) if (d.data[i] < 250) { adaTransparan = true; break; }
-  if (!adaTransparan) { hapusLatarPutih(d); g.putImageData(d, 0, 0); }
   const blob = await new Promise(res => pangkasGambar(c).toBlob(res, "image/png"));
   if (!blob) throw new Error("Gagal memproses gambar.");
-  return { blob, putih: !adaTransparan };
+  return { blob, putih: false };
 }
 function gambarBerubah(nama) {
   GBR.delete(imgKey(nama));
