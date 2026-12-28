@@ -645,7 +645,7 @@
         <span id="pkSelCount">0 dipilih</span>
         <button class="mini" id="pkMassBtn" type="button" disabled>Ubah harga / potongan</button>
         <button class="mini" id="pkDupBtn" type="button" disabled>Duplikat</button>
-        <button class="mini" id="pkTtBtn" type="button" disabled title="Buat file untuk ekstensi Upload Produk TikTok">Export untuk TikTok</button>
+        <button class="mini" id="pkTtBtn" type="button" disabled title="File Excel untuk aplikasi Salin Produk TikTok">Excel Salin Produk</button>
       </div>
       <div id="pkList"></div>
     </section>
@@ -824,6 +824,30 @@
     <div class="actions">
       <button class="btn ghost" id="massCancel" type="button">Batal</button>
       <button class="btn" id="massApply" type="button">Terapkan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Excel untuk aplikasi Salin Produk TikTok -->
+<div class="overlay" id="ttOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ttTitle">
+    <h2 id="ttTitle">Excel untuk Salin Produk</h2>
+    <p class="sub" id="ttSub"></p>
+    <div class="field">
+      <label class="lbl" for="ttDesk">Deskripsi produk (sama untuk semua)</label>
+      <textarea class="input" id="ttDesk" rows="5" style="resize:vertical;min-height:110px;font:inherit;line-height:1.45"></textarea>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">Tulis <b>{isi}</b> di mana saja kalau mau daftar isi paket ikut masuk deskripsi.</div>
+    </div>
+    <div class="field">
+      <label class="lbl" for="ttStok">Stok (kuantitas)</label>
+      <input class="input" id="ttStok" inputmode="numeric" autocomplete="off">
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px"><input type="checkbox" id="ttStokPk"><span>Pakai stok paket dari aplikasi kalau tercatat (yang tidak tercatat pakai angka di atas)</span></label>
+    </div>
+    <div class="mass-prev" id="ttPrev" style="padding:8px 12px"></div>
+    <div class="err" id="ttErr" role="alert"></div>
+    <div class="actions">
+      <button class="btn ghost" id="ttCancel" type="button">Batal</button>
+      <button class="btn" id="ttGo" type="button">Buat Excel</button>
     </div>
   </div>
 </div>
@@ -2212,41 +2236,74 @@ function renderPaketDb() {
   });
 }
 
-/* ---- Export untuk TikTok: paket yang dicentang jadi satu file untuk ekstensi "Upload Produk TikTok" ----
-   Isi per produk: foto susunan (1080x1080), nama, harga jual, berat paket. Isian lain (kategori, deskripsi, atribut,
-   stok, dll.) diambil dari template di ekstensi. */
-$("pkTtBtn").addEventListener("click", async () => {
-  const list = PAKETDB.filter(p => PKSEL.has(p.id));
-  if (!list.length) return;
-  const btn = $("pkTtBtn"), teks = btn.textContent; btn.disabled = true;
-  const produk = [], tanpaGbr = [], tanpaHarga = [], tanpaBerat = [], shopee = [];
-  try {
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i], d = p.data || {}, nama = pkNama(p);
-      btn.textContent = "Membuat " + (i + 1) + "/" + list.length + "…";
-      let gambar = [];
-      try {
-        const st = await bangunStPaket(p);
-        if (st) { const r = await gambarDiBawah2MB(gambarSusunan(st, -1)); gambar = ["data:" + r.type + ";base64," + await blobKeB64(r.blob)]; }
-      } catch (e) {}
-      if (!gambar.length) tanpaGbr.push(nama);
-      if (!(Number(d.harga) > 0)) tanpaHarga.push(nama);
-      if (!(Number(d.berat) > 0)) tanpaBerat.push(nama);
-      if (p.plat === "shopee") shopee.push(nama);
-      produk.push({ id: p.id, nama, harga: Math.round(Number(d.harga) || 0), berat: Math.round(Number(d.berat) || 0), isi: (d.items || []).map(x => x.n), plat: p.plat, gambar });
-    }
-    const json = JSON.stringify({ app: "Paket Jajan", jenis: "tiktok-produk", versi: 1, dibuat: Date.now(), produk });
-    const cat = [];
-    if (tanpaGbr.length) cat.push(tanpaGbr.length + " tanpa foto");
-    if (tanpaHarga.length) cat.push(tanpaHarga.length + " tanpa harga");
-    if (tanpaBerat.length) cat.push(tanpaBerat.length + " tanpa berat");
-    if (shopee.length) cat.push(shopee.length + " paket Shopee (harganya harga Shopee)");
-    const tgl = new Date(), nm = "TikTok " + list.length + " produk " + tgl.getDate() + "-" + (tgl.getMonth() + 1) + "-" + tgl.getFullYear();
-    await kirimBerkas([{ blob: new Blob([json], { type: "application/json" }), name: namaFile(nm, ".json"), type: "application/json" }], nm, "Pilih “Simpan ke Berkas”", cat.join(", "));
-    if (cat.length) toast("File dibuat. Perhatikan: " + cat.join(", "), 7000);
-  } catch (err) { toast("Gagal membuat file: " + (err.message || err), 5000); }
-  finally { btn.textContent = teks; btn.disabled = PKSEL.size === 0; }
-});
+/* ---- Excel untuk aplikasi "Salin Produk TikTok": paket yang dicentang jadi file berformat Edit produk massal (sumber / Toko A).
+   Isi: nama, deskripsi, harga jual, stok, berat paket. Di aplikasi Salin Produk file ini dipasangkan ke file etalase dummy Toko B. */
+const TT_DESK_AWAL = "Untuk rasa dan varian pada semua produk akan menyesuaikan stok di gudang, tapi akan kami usahakan sesuai dengan gambar\n\nSemua produk exp 2027 AKHIR - 2028";
+const ttPilih = () => PAKETDB.filter(p => PKSEL.has(p.id));
+function ttStokDari(p, dasar, pakaiPk) {
+  if (pakaiPk) { const sp = stokPaket(p); if (sp && sp.batas && !(sp.hilang || []).length) return Math.max(0, sp.n); }
+  return dasar;
+}
+function ttPrev() {
+  const list = ttPilih(), dasar = parseInt($("ttStok").value, 10), pk = $("ttStokPk").checked;
+  const no = [], nh = [], sh = [], s0 = [];
+  list.forEach(p => {
+    const d = p.data || {}, nm = pkNama(p);
+    if (!(Number(d.berat) > 0)) no.push(nm);
+    if (!(Number(d.harga) > 0)) nh.push(nm);
+    if (p.plat === "shopee") sh.push(nm);
+    if (!(ttStokDari(p, dasar, pk) > 0)) s0.push(nm);
+  });
+  const box = $("ttPrev"); box.innerHTML = "";
+  const baris = (t, daftar) => { if (!daftar.length) return; const d = mk("div", "", t + ": " + daftar.slice(0, 4).join(", ") + (daftar.length > 4 ? " +" + (daftar.length - 4) + " lagi" : "")); d.style.cssText = "font-size:13px;color:var(--warn,#9a5b00);margin:4px 0"; box.append(d); };
+  baris(no.length + " paket belum punya berat (TikTok menolak berat 0)", no);
+  baris(nh.length + " paket belum punya harga jual", nh);
+  baris(s0.length + " paket stoknya 0", s0);
+  baris(sh.length + " paket Shopee (harganya harga Shopee)", sh);
+  if (!box.childElementCount) { const d = mk("div", "", "Semua paket lengkap: harga, berat, dan stok terisi."); d.style.cssText = "font-size:13px;color:var(--ok,#1e7d3a);margin:4px 0"; box.append(d); }
+}
+function bukaTt() {
+  const n = PKSEL.size; if (!n) return;
+  $("ttSub").textContent = n + " paket dipilih, urutannya sama seperti di daftar. Buka file hasilnya di aplikasi Salin Produk TikTok sebagai Toko A, lalu siapkan " + n + " produk dummy di etalase Toko B.";
+  $("ttDesk").value = bacaLS("pj-ttdesk", TT_DESK_AWAL);
+  $("ttStok").value = bacaLS("pj-ttstok", "10");
+  $("ttStokPk").checked = !!bacaLS("pj-ttstokpk", false);
+  $("ttErr").textContent = ""; ttPrev(); $("ttOv").classList.add("show");
+}
+const ttHtml = (t) => "<p>" + String(t).trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>") + "</p>";
+async function buatTt() {
+  if (typeof MiniXlsx === "undefined") { $("ttErr").textContent = "File xlsx.js belum ikut diupload."; return; }
+  const desk = $("ttDesk").value, dasar = parseInt($("ttStok").value, 10), pk = $("ttStokPk").checked;
+  if (!desk.trim()) { $("ttErr").textContent = "Deskripsi tidak boleh kosong."; return; }
+  if (!(dasar >= 0)) { $("ttErr").textContent = "Isi stok dengan angka."; return; }
+  simpanLS("pj-ttdesk", desk); simpanLS("pj-ttstok", String(dasar)); simpanLS("pj-ttstokpk", pk);
+  const urut = pkTampil.filter(p => PKSEL.has(p.id)), sisa = ttPilih().filter(p => !urut.includes(p));
+  const list = [...urut, ...sisa];
+  const KEY = ["product_id", "category", "product_name", "product_description", "price", "quantity", "parcel_weight"];
+  const rows = [
+    KEY.map(k => ({ v: k, s: 4 })),
+    ["V4", "Paket Jajan"],
+    ["ID Produk", "Kategori", "Nama produk", "Deskripsi produk", "Harga Ritel (Mata Uang Lokal)", "Kuantitas", "Berat paket(g)"].map(v => ({ v, s: 1 })),
+    ["", "", "Dibuat dari Paket Jajan untuk aplikasi Salin Produk TikTok"],
+    ["", "", "Data produk mulai baris 6"]
+  ];
+  list.forEach(p => {
+    const d = p.data || {}, isi = [...new Set((d.items || []).map(x => String(x.n).trim()).filter(Boolean))].join(", ");
+    rows.push(["", "", pkNama(p), ttHtml(desk.replace(/\{isi\}/gi, isi)), String(Math.round(Number(d.harga) || 0) || ""),
+      String(ttStokDari(p, dasar, pk)), String(Math.round(Number(d.berat) || 0) || "")]);
+  });
+  const xlsType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const tgl = new Date(), nm = "Salin Produk " + list.length + " paket " + tgl.getDate() + "-" + (tgl.getMonth() + 1) + "-" + tgl.getFullYear();
+  const blob = new Blob([MiniXlsx.buat([{ name: "Template", cols: [14, 12, 50, 60, 14, 10, 12], rows }])], { type: xlsType });
+  $("ttOv").classList.remove("show");
+  await kirimBerkas([{ blob, name: namaFile(nm, ".xlsx"), type: xlsType }], nm, "Pilih “Simpan ke Berkas”");
+}
+$("pkTtBtn").addEventListener("click", bukaTt);
+$("ttGo").addEventListener("click", buatTt);
+$("ttCancel").addEventListener("click", () => $("ttOv").classList.remove("show"));
+$("ttOv").addEventListener("click", (e) => { if (e.target === $("ttOv")) $("ttOv").classList.remove("show"); });
+["ttStok", "ttStokPk"].forEach(id => $(id).addEventListener("input", ttPrev));
+$("ttStok").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, ""); });
 
 /* ---- Ubah harga jual + potongan massal untuk paket yang dicentang ---- */
 const bulat100 = (v) => Math.ceil(v / 100) * 100;
