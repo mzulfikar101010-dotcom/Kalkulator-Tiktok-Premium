@@ -521,8 +521,8 @@
           <div class="money"><span>Rp</span><input class="input" id="ops" inputmode="numeric" placeholder="0" autocomplete="off"></div>
         </div>
         <div class="field">
-          <label class="lbl" for="inv">Komisi investor</label>
-          <div class="money"><span>Rp</span><input class="input" id="inv" inputmode="numeric" placeholder="0" autocomplete="off"></div>
+          <label class="lbl" for="tam" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tamOn" aria-label="Pakai potongan tambahan" style="width:18px;height:18px;margin:0;accent-color:var(--ink)">Potongan tambahan</label>
+          <div class="money"><span>Rp</span><input class="input" id="tam" inputmode="numeric" placeholder="0" autocomplete="off" disabled></div>
         </div>
       </div>
 
@@ -635,8 +635,8 @@
           <option value="za">Nama Z–A</option>
           <option value="mahal">Harga termahal</option>
           <option value="murah">Harga termurah</option>
-          <option value="untungMax">Untung terbanyak</option>
-          <option value="untungMin">Untung paling sedikit</option>
+          <option value="untungMax">Profit terbanyak</option>
+          <option value="untungMin">Profit paling sedikit</option>
         </select>
         <button class="mini" id="pkIsiAll" type="button"></button>
       </div>
@@ -796,7 +796,7 @@
         <option value="rp">Naikkan / turunkan sebesar Rp</option>
         <option value="pct">Naikkan / turunkan sebesar %</option>
         <option value="set">Samakan semua ke satu harga</option>
-        <option value="target">Targetkan untung bersih per paket</option>
+        <option value="target">Targetkan profit pribadi per paket</option>
       </select>
     </div>
     <div class="row2" id="mRow">
@@ -884,6 +884,7 @@
 const $ = (id) => document.getElementById(id);
 const rp = (n) => "Rp " + Math.round(Math.abs(n)).toLocaleString("id-ID");
 const rpNeg = (n) => "- " + rp(n);
+const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
 const pctText = (x) => (Math.round(x * 1000) / 10).toString().replace(".", ",");
 const fmtPct = (n) => String(Math.round(n * 1000) / 1000).replace(".", ",");
 const fmtNum = (n) => Math.round(n).toLocaleString("id-ID");
@@ -901,8 +902,13 @@ function toast(msg, ms) {
 
 /* =============== TARIF TIKTOK =============== */
 // Nilai awal potongan pribadi (terisi otomatis, tetap bisa diubah per produk)
-const AWAL_PRIBADI = { bll: 2320, ops: 4000, inv: 1000 };
-function isiPribadiAwal() { for (const k in AWAL_PRIBADI) $(k).value = fmtNum(AWAL_PRIBADI[k]); }
+const AWAL_PRIBADI = { bll: 2320, ops: 4000 };
+function isiPribadiAwal() { for (const k in AWAL_PRIBADI) $(k).value = fmtNum(AWAL_PRIBADI[k]); setTambahan(false, 0); }
+// Potongan tambahan (nominal, bisa dinyalakan/dimatikan per paket)
+function setTambahan(on, v) { $("tamOn").checked = !!on; $("tam").disabled = !on; if (v != null) $("tam").value = v ? fmtNum(v) : ""; }
+const nilaiTambahan = () => $("tamOn").checked ? num("tam") : 0;
+// Bagian investor: persen dari profit usaha (berlaku untuk semua paket, tersimpan di HP)
+let INV_PCT = (() => { const v = Number(bacaLS("pj-invpct", 15)); return isFinite(v) && v >= 0 && v <= 100 ? v : 15; })();
 
 const PF = {
   tiktok: { nama: "TikTok", sub: "TikTok Shop", ls: "pj-tarif",
@@ -1274,7 +1280,7 @@ $("newItem").addEventListener("click", () => bukaForm({ onSaved: (it) => tambahK
 /* =============== HITUNG & STRUK =============== */
 
 function hitung() {
-  return hitungDari(PLAT, cfg(), { harga: num("harga"), modal: num("modal"), bll: num("bll"), ops: num("ops"), inv: num("inv"), custom: customList() });
+  return hitungDari(PLAT, cfg(), { harga: num("harga"), modal: num("modal"), bll: num("bll"), ops: num("ops"), tam: nilaiTambahan(), custom: customList() });
 }
 
 // Perhitungan murni (dipakai kalkulator dan database paket)
@@ -1307,25 +1313,28 @@ function hitungDari(PLAT, c, o) {
   const pribadi = [];
   if (PLAT === "tiktok") pribadi.push({ label: "Biaya BLL", amt: o.bll, fixed: true });
   pribadi.push({ label: "Biaya operasional", amt: o.ops, fixed: true });
-  pribadi.push({ label: "Komisi investor", amt: o.inv, fixed: true });
+  if (o.tam > 0) pribadi.push({ label: "Potongan tambahan", amt: o.tam, fixed: true });
   cust.filter(x => x.tipe === "pribadi").forEach(x => pribadi.push({ label: `${x.nama} (${fmtPct(x.rate * 100)}%)`, amt: Math.round(harga * x.rate), rate: x.rate }));
 
   const totalPlat = potPlat.reduce((s, x) => s + x.amt, 0);
   const cair = harga - totalPlat;
   const totalPribadi = pribadi.reduce((s, x) => s + x.amt, 0);
-  const untung = cair - modal - totalPribadi;
+  const usaha = cair - modal - totalPribadi;                       // profit usaha
+  const ip = (o.invPct != null ? o.invPct : INV_PCT) / 100;
+  const investor = usaha > 0 ? Math.round(usaha * ip) : 0;          // bagian investor = % dari profit usaha (tidak ada kalau rugi)
+  const untung = usaha - investor;                                   // profit pribadi (angka utama)
   const margin = harga > 0 ? (untung / harga) * 100 : 0;
   const totalRate = potPlat.reduce((s, x) => s + (x.rate || 0), 0) + pribadi.reduce((s, x) => s + (x.rate || 0), 0);
   const tetap = Math.round(proses) + modal + pribadi.filter(x => x.fixed).reduce((s, x) => s + x.amt, 0);
   const minJual = totalRate < 1 ? Math.ceil(tetap / (1 - totalRate)) : null;
-  return { harga, modal, potPlat, totalPlat, cair, pribadi, totalPribadi, untung, margin, minJual, totalRate, tetap };
+  return { harga, modal, potPlat, totalPlat, cair, pribadi, totalPribadi, usaha, investor, ip, untung, margin, minJual, totalRate, tetap };
 }
 
 function segarLive(d) {
   const el = $("liveUntung");
-  if (d.harga <= 0) { el.innerHTML = '<span class="l">Untung bersih<small>Isi harga jual untuk melihat untung</small></span><span class="amt none">–</span>'; return; }
+  if (d.harga <= 0) { el.innerHTML = '<span class="l">Profit pribadi<small>Isi harga jual untuk melihat profit</small></span><span class="amt none">–</span>'; return; }
   const loss = d.untung < 0, mt = (Math.round(d.margin * 10) / 10).toString().replace(".", ",");
-  el.innerHTML = `<span class="l">${loss ? "Rugi bersih" : "Untung bersih"}<small>Margin ${mt}%${d.minJual ? " · harga minimal " + rp(d.minJual) : ""}</small></span><span class="amt ${loss ? "loss" : ""}">${loss ? "- " : ""}${rp(d.untung)}</span>`;
+  el.innerHTML = `<span class="l">${loss ? "Rugi" : "Profit pribadi"}<small>Profit usaha ${teksUntung(d.usaha)} · investor ${fmtPct(d.ip * 100)}% ${rp(d.investor)} · margin ${mt}%${d.minJual ? " · harga minimal " + rp(d.minJual) : ""}</small></span><span class="amt ${loss ? "loss" : ""}">${loss ? "- " : ""}${rp(d.untung)}</span>`;
 }
 
 function render() {
@@ -1334,7 +1343,7 @@ function render() {
   const nama = $("nama").value.trim();
   const box = $("receipt");
   if (d.harga <= 0) {
-    box.innerHTML = '<div class="empty">Isi harga jual untuk melihat rincian potongan dan untung bersih.</div>';
+    box.innerHTML = '<div class="empty">Isi harga jual untuk melihat rincian potongan dan profit.</div>';
     return d;
   }
   const loss = d.untung < 0;
@@ -1356,7 +1365,9 @@ function render() {
   d.pribadi.forEach(x => h += `<div class="r neg"><span>${esc(x.label)}</span><span class="v">${rpNeg(x.amt)}</span></div>`);
   h += `<div class="r bold neg"><span style="color:var(--ink)">Total potongan pribadi</span><span class="v">${rpNeg(d.totalPribadi)}</span></div>`;
   h += `<div class="r neg"><span>Modal barang</span><span class="v">${rpNeg(d.modal)}</span></div>`;
-  h += `<div class="final"><div class="l"><b>${loss ? "Rugi bersih" : "Untung bersih"}</b><small>Cair − modal − potongan pribadi</small></div>
+  h += `<div class="r bold band"><span>Profit usaha<small style="display:block;font-weight:400;font-size:12px;color:var(--muted)">Cair − potongan pribadi − modal</small></span><span class="v" style="color:var(--ink)">${teksUntung(d.usaha)}</span></div>`;
+  h += `<div class="r neg"><span>Bagian investor (<input class="pi" data-k="invpct" inputmode="decimal" value="${fmtPct(d.ip * 100)}" aria-label="Persen bagian investor dari profit usaha">% dari profit usaha)</span><span class="v">${rpNeg(d.investor)}</span></div>`;
+  h += `<div class="final"><div class="l"><b>${loss ? "Rugi" : "Profit pribadi"}</b><small>Profit usaha − bagian investor</small></div>
         <div class="amt ${loss ? "loss" : ""}">${loss ? "- " : ""}${rp(d.untung)}</div></div>`;
   h += `<div class="foot">Margin <b>${marginTxt}%</b> dari harga jual${d.minJual ? ` · Harga jual minimal agar tidak rugi: <b>${rp(d.minJual)}</b>` : ""}</div>`;
   box.innerHTML = h;
@@ -1374,6 +1385,7 @@ function render() {
   rc.addEventListener("change", (e) => {
     if (!pi(e)) return;
     const t = e.target, k = t.dataset.k;
+    if (k === "invpct") { let v = parseFloat(t.value.replace(",", ".")); if (!isFinite(v) || v < 0) v = 0; INV_PCT = Math.min(100, Math.round(v * 100) / 100); simpanLS("pj-invpct", INV_PCT); render(); if (typeof renderPaketDb === "function") renderPaketDb(); return; }
     if (t.dataset.flat) ubahTarif(k, parseInt(t.value.replace(/\D/g, ""), 10) || 0);
     else { let v = parseFloat(t.value.replace(",", ".")); if (!isFinite(v) || v < 0) v = 0; ubahTarif(k, Math.min(100, Math.round(v * 100) / 100)); }
     render();
@@ -1381,7 +1393,8 @@ function render() {
 })();
 
 /* ---- Input uang ---- */
-["modal", "harga", "bll", "ops", "inv"].forEach(id => {
+$("tamOn").addEventListener("change", () => { $("tam").disabled = !$("tamOn").checked; if ($("tamOn").checked) $("tam").focus(); render(); });
+["modal", "harga", "bll", "ops", "tam"].forEach(id => {
   $(id).addEventListener("input", (e) => {
     const digits = e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
     e.target.value = digits ? parseInt(digits, 10).toLocaleString("id-ID") : "";
@@ -1436,6 +1449,8 @@ function buatGambar(d, nama, paket) {
   d.pribadi.forEach(x => rows.push({ t: "row", l: x.label, r: rpNeg(x.amt), neg: true }));
   rows.push({ t: "row", l: "Total potongan pribadi", r: rpNeg(d.totalPribadi), neg: true, bold: true });
   rows.push({ t: "row", l: "Modal barang", r: rpNeg(d.modal), neg: true });
+  rows.push({ t: "row", l: "Profit usaha", r: teksUntung(d.usaha), bold: true, band: true });
+  rows.push({ t: "row", l: "Bagian investor (" + fmtPct(d.ip * 100) + "% dari profit usaha)", r: rpNeg(d.investor), neg: true });
 
   const HEAD = 96, SEC = 40, FINAL = 92, FOOT = 64;
   const bodyH = rows.reduce((s, r) => s + (r.t === "sec" ? SEC : ROW), 0);
@@ -1484,9 +1499,9 @@ function buatGambar(d, nama, paket) {
 
   const loss = d.untung < 0;
   g.fillStyle = C.ink; g.font = `800 24px ${FONT}`;
-  g.fillText(loss ? "Rugi bersih" : "Untung bersih", P, y + 44);
+  g.fillText(loss ? "Rugi" : "Profit pribadi", P, y + 44);
   g.fillStyle = C.muted; g.font = `400 14px ${FONT}`;
-  g.fillText("Cair − modal − potongan pribadi", P, y + 68);
+  g.fillText("Profit usaha − bagian investor", P, y + 68);
   g.fillStyle = loss ? C.red : C.green; g.font = `800 32px ${FONT}`; g.textAlign = "right";
   g.fillText((loss ? "- " : "") + rp(d.untung), W - P, y + 56);
   g.textAlign = "left"; y += FINAL;
@@ -1552,7 +1567,8 @@ async function siapkanBerkas() {
     ["Harga jual", { v: d.harga, s: 2 }]
   ];
   if (PLAT === "tiktok") paket.push(["Biaya BLL", { v: num("bll"), s: 2 }]);
-  paket.push(["Biaya operasional", { v: num("ops"), s: 2 }], ["Komisi investor", { v: num("inv"), s: 2 }]);
+  paket.push(["Biaya operasional", { v: num("ops"), s: 2 }]);
+  if (nilaiTambahan() > 0) paket.push(["Potongan tambahan", { v: nilaiTambahan(), s: 2 }]);
   const T = cfg(), ton = T.on || {};   // persentase potongan saat file disimpan (hanya yang aktif)
   paket.push(["Komisi platform (%)", { v: T.platform, s: 5 }]);
   if (PLAT === "tiktok") { paket.push(["Komisi dinamis (%)", { v: T.dinamis, s: 5 }]); if (ton.boost) paket.push(["XTRA Boost (%)", { v: T.boost, s: 5 }]); }
@@ -1572,7 +1588,9 @@ async function siapkanBerkas() {
     R.push([{ v: "Total potongan " + NP, s: 1 }, { v: -d.totalPlat, s: 3 }], [{ v: "Cair", s: 1 }, { v: d.cair, s: 3 }], [], [{ v: "POTONGAN PRIBADI", s: 4 }]);
     d.pribadi.forEach(x => R.push([x.label, { v: -x.amt, s: 2 }]));
     R.push([{ v: "Total potongan pribadi", s: 1 }, { v: -d.totalPribadi, s: 3 }], ["Modal barang", { v: -d.modal, s: 2 }], [],
-      [{ v: d.untung < 0 ? "Rugi bersih" : "Untung bersih", s: 1 }, { v: d.untung, s: 3 }],
+      [{ v: "Profit usaha", s: 1 }, { v: d.usaha, s: 3 }],
+      ["Bagian investor (" + fmtPct(d.ip * 100) + "% dari profit usaha)", { v: -d.investor, s: 2 }],
+      [{ v: d.untung < 0 ? "Rugi" : "Profit pribadi", s: 1 }, { v: d.untung, s: 3 }],
       ["Margin dari harga jual", { v: Math.round(d.margin * 10) / 10, s: 5 }]);
     if (d.minJual) R.push(["Harga jual minimal agar tidak rugi", { v: d.minJual, s: 2 }]);
     sheets.push({ name: "Rincian", cols: [40, 20], rows: R });
@@ -1633,7 +1651,7 @@ function uraiPaket(wb) {
   const sh = wb.sheets.find(x => x.name.toLowerCase() === "paket") || wb.sheets[0];
   if (!sh) throw new Error("File Excel kosong.");
   const nk = (t) => String(t == null ? "" : t).trim().toLowerCase().replace(/\s+/g, " ");
-  const peta = { "nama produk": "nama", "platform": "platform", "harga jual": "harga", "biaya bll": "bll", "biaya operasional": "ops", "komisi investor": "inv", "modal barang": "modal", "komisi afiliasi (%)": "aff", "potongan pre order (%)": "pre", "berat paket (g)": "berat", "komisi platform (%)": "t_platform", "komisi dinamis (%)": "t_dinamis", "xtra boost (%)": "t_boost", "biaya gratis ongkir xtra (%)": "t_xtra", "promo xtra (%)": "t_promo", "pph pasal 22 (%)": "t_pph22", "biaya pemrosesan (rp)": "t_pemrosesan" };
+  const peta = { "nama produk": "nama", "platform": "platform", "harga jual": "harga", "biaya bll": "bll", "biaya operasional": "ops", "potongan tambahan": "tam", "modal barang": "modal", "komisi afiliasi (%)": "aff", "potongan pre order (%)": "pre", "berat paket (g)": "berat", "komisi platform (%)": "t_platform", "komisi dinamis (%)": "t_dinamis", "xtra boost (%)": "t_boost", "biaya gratis ongkir xtra (%)": "t_xtra", "promo xtra (%)": "t_promo", "pph pasal 22 (%)": "t_pph22", "biaya pemrosesan (rp)": "t_pemrosesan" };
   const o = { items: [] };
   let hdr = -1, adaKunci = false;
   sh.rows.forEach((r, i) => {
@@ -1664,7 +1682,8 @@ function terapkanImpor(o) {
   const info = [];
   const setUang = (id, v) => { if (v == null || v === "") return; $(id).value = fmtNum(Math.round(angka(v))); };
   if (o.nama) { $("nama").value = String(o.nama).trim(); afTerakhir = adaAF($("nama").value); }
-  setUang("ops", o.ops); setUang("inv", o.inv);
+  setUang("ops", o.ops);
+  if (o.tam != null && angka(o.tam) > 0) setTambahan(true, Math.round(angka(o.tam))); else setTambahan(false, 0);
   if (o.berat != null && angka(o.berat) > 0) setBerat(Math.round(angka(o.berat)));
   if (PLAT === "tiktok") setUang("bll", o.bll);
 
@@ -2031,9 +2050,8 @@ function hitungPaket(p, hargaBaru, tarifBaru) {   // untung paket memakai harga 
   const its = d.items || [];
   const modal = its.reduce((t, x) => { const it = findByName(x.n); return t + Math.round(it ? bijiOf(it) : (Number(x.s) || 0)); }, 0);
   const c = tarifBaru || (d.tarif ? gabungTarif(p.plat, d.tarif) : CFGS[p.plat]);
-  return hitungDari(p.plat, c, { harga: hargaBaru != null ? hargaBaru : (Number(d.harga) || 0), modal, bll: Number(d.bll) || 0, ops: Number(d.ops) || 0, inv: Number(d.inv) || 0, custom: d.custom || [] });
+  return hitungDari(p.plat, c, { harga: hargaBaru != null ? hargaBaru : (Number(d.harga) || 0), modal, bll: Number(d.bll) || 0, ops: Number(d.ops) || 0, tam: d.tamOn ? (Number(d.tam) || 0) : 0, custom: d.custom || [] });
 }
-const teksUntung = (u) => (u < 0 ? "- " : "") + rp(u);
 
 function segarSelBar() {
   const n = PKSEL.size;
@@ -2117,12 +2135,12 @@ function renderPaketDb() {
     subEl.append(tombolSalin(() => String(Math.round(d.harga || 0)), "Harga disalin (angka saja)", "Salin harga jual"));
     // Untung bersih per paket (memakai harga barang terbaru)
     const hu = U.get(p.id), uEl = mk("div", "pk-u");
-    if (!its.length) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (isi barang belum diisi)."; }
-    else if (!hu || !(Number(d.harga) > 0)) { uEl.className = "sub"; uEl.textContent = "Untung belum bisa dihitung (harga jual kosong)."; }
+    if (!its.length) { uEl.className = "sub"; uEl.textContent = "Profit belum bisa dihitung (isi barang belum diisi)."; }
+    else if (!hu || !(Number(d.harga) > 0)) { uEl.className = "sub"; uEl.textContent = "Profit belum bisa dihitung (harga jual kosong)."; }
     else {
       const mt = (Math.round(hu.margin * 10) / 10).toString().replace(".", ",");
       uEl.classList.toggle("loss", hu.untung < 0);
-      uEl.append(document.createTextNode((hu.untung < 0 ? "Rugi " : "Untung ") + teksUntung(hu.untung).replace(/^- /, "- ") + " "), Object.assign(mk("small", "", "· margin " + mt + "%" + (hu.modal ? " · modal " + rp(hu.modal) + " " : ""))));
+      uEl.append(document.createTextNode((hu.untung < 0 ? "Rugi " : "Profit ") + teksUntung(hu.untung).replace(/^- /, "- ") + " "), Object.assign(mk("small", "", "· usaha " + teksUntung(hu.usaha) + " · margin " + mt + "%" + (hu.modal ? " · modal " + rp(hu.modal) + " " : ""))));
       if (hu.modal) uEl.append(tombolSalin(() => String(Math.round(hu.modal)), "Modal disalin (angka saja)", "Salin modal"));
     }
     const tr = d.tarif; let tarifEl;
@@ -2185,7 +2203,7 @@ function renderPaketDb() {
       const v = Number(hin.value.replace(/\D/g, "")) || 0, uB = hitungPaket(p, v), uL = hitungPaket(p, Number(d.harga) || 0);
       if (!uB || !v) { pv.textContent = "Isi harga jual baru."; pv.style.color = ""; return; }
       const sel = uL ? uB.untung - uL.untung : 0;
-      pv.textContent = "Untung jadi " + teksUntung(uB.untung) + " (" + (sel >= 0 ? "+ " : "- ") + rp(Math.abs(sel)) + " dari sekarang) · margin " + (Math.round(uB.margin * 10) / 10).toString().replace(".", ",") + "%";
+      pv.textContent = "Profit pribadi jadi " + teksUntung(uB.untung) + " (" + (sel >= 0 ? "+ " : "- ") + rp(Math.abs(sel)) + " dari sekarang) · margin " + (Math.round(uB.margin * 10) / 10).toString().replace(".", ",") + "%";
       pv.style.color = uB.untung < 0 ? "var(--red)" : "var(--green)";
     };
     hin.addEventListener("input", () => { hin.value = hin.value.replace(/\D/g, ""); segarPv(); });
@@ -2356,7 +2374,8 @@ function hargaBaruMassal(p, hm, tarifB) {
   else if (mode === "target") {
     const u = hitungPaket(p, lama, tarifB || undefined);
     if (!u || u.totalRate >= 1) return null;
-    h = (val + u.tetap) / (1 - u.totalRate);
+    const perlu = val > 0 ? val / (1 - Math.min(u.ip, 0.99)) : val;   // target = profit pribadi, jadi profit usaha harus lebih besar
+    h = (perlu + u.tetap) / (1 - u.totalRate);
   }
   if (mode === "none") return lama;
   if (!isFinite(h)) return null;
@@ -2377,7 +2396,7 @@ function segarMassalForm() {
   const m = $("mMode").value;
   $("mRow").style.display = m === "none" ? "none" : "";
   $("mArahBox").style.display = (m === "rp" || m === "pct") ? "" : "none";
-  $("mValLbl").textContent = m === "pct" ? "Persen (%)" : m === "set" ? "Harga jual (Rp)" : m === "target" ? "Untung bersih (Rp)" : "Jumlah (Rp)";
+  $("mValLbl").textContent = m === "pct" ? "Persen (%)" : m === "set" ? "Harga jual (Rp)" : m === "target" ? "Profit pribadi (Rp)" : "Jumlah (Rp)";
   $("mVal").placeholder = m === "pct" ? "Contoh: 5" : "Contoh: 1000";
 }
 function ringkasTarif(p, tarifB) {
@@ -2395,7 +2414,7 @@ function segarMassalPrev() {
     const l1 = mk("div", "", ""); l1.append(mk("span", "", "Harga jual "), document.createTextNode(rp(r.lama) + " → " + (r.hb == null ? "?" : rp(r.hb))));
     row.append(l1);
     if (r.tarifB) { const lt = mk("div", "", ""); lt.append(mk("span", "", "Potongan "), document.createTextNode(ringkasTarif(p, r.tarifB) || "tidak berubah")); row.append(lt); }
-    const l2 = mk("div", "", ""); l2.append(mk("span", "", "Untung "), document.createTextNode((r.uL ? teksUntung(r.uL.untung) : "–") + " → "));
+    const l2 = mk("div", "", ""); l2.append(mk("span", "", "Profit "), document.createTextNode((r.uL ? teksUntung(r.uL.untung) : "–") + " → "));
     l2.append(mk("span", "up" + (r.uB && r.uB.untung < 0 ? " loss" : ""), r.uB ? teksUntung(r.uB.untung) : "–"));
     if (r.uL && r.uB) { const sel = r.uB.untung - r.uL.untung; l2.append(mk("span", "", "  (" + (sel >= 0 ? "+ " : "- ") + rp(Math.abs(sel)) + ")")); }
     row.append(l2); box.append(row);
@@ -2688,7 +2707,7 @@ async function jalankanSimpan(nama, id, ada) {
     const r = await pastikanSusunan();
     const r1 = (v) => Math.round(v * 10) / 10;
     const susun = r.st ? { items: r.st.items.map(o => ({ i: o.idx, x: r1(o.x), y: r1(o.y), w: r1(o.w), h: r1(o.h), z: o.z })), latar: LATAR_ID, lantai: LANTAI, margin: MARGIN, wm: WM.map(w => ({ on: w.on, text: w.text, color: w.color, size: w.size, x: w.x, y: w.y, lock: w.lock })) } : null;
-    const data = { nama, harga: num("harga"), bll: num("bll"), ops: num("ops"), inv: num("inv"), berat: BERAT, tarif: tarifSnapshot(), custom: customList().map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" })), items: dipilih.map(x => ({ n: x.nama, s: Math.round(rowBiji(x)) })), susun };
+    const data = { nama, harga: num("harga"), bll: num("bll"), ops: num("ops"), tam: num("tam"), tamOn: $("tamOn").checked, berat: BERAT, tarif: tarifSnapshot(), custom: customList().map(x => ({ nama: x.nama || "", pct: x.pct || "", tipe: x.tipe || "platform" })), items: dipilih.map(x => ({ n: x.nama, s: Math.round(rowBiji(x)) })), susun };
     let tb = null; if (r.st) { try { tb = await thumbPaketB64(r.st); } catch (e) {} }
     const j = await panggilAman("paketSimpan", { id, nama, plat: PLAT, data, thumb: tb ? tb.b64 : "" });
     const idPakai = j.id || id;
@@ -2725,7 +2744,8 @@ async function bukaPaket(pk) {
   if (PF[pk.plat] && pk.plat !== PLAT) { PLAT = pk.plat; simpanLS("pj-platform", PLAT); applyPlatform(); }
   $("nama").value = pkNama(pk); afTerakhir = adaAF($("nama").value);   // paket tersimpan: tarif & latarnya tidak ditimpa aturan AF
   $("harga").value = d.harga ? fmtNum(d.harga) : "";
-  ["bll", "ops", "inv"].forEach(k => { $(k).value = fmtNum(d[k] || 0); });
+  ["bll", "ops"].forEach(k => { $(k).value = fmtNum(d[k] || 0); });
+  setTambahan(!!d.tamOn, Number(d.tam) || 0);
   setBerat(Number(d.berat) || 0);
   terapkanTarif(PLAT, d.tarif);   // persentase potongan sesuai yang tersimpan di paket (paket lama: tarif terakhir dipakai)
   if (Array.isArray(d.custom)) { CUSTOM[PLAT] = d.custom.map(x => ({ nama: String(x.nama || ""), pct: String(x.pct || ""), tipe: x.tipe === "pribadi" ? "pribadi" : "platform" })); renderCustom(); }
@@ -3760,7 +3780,7 @@ function applyPlatform() {
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute("content", "#ffffff");
   document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === PLAT)));
-  $("subHead").textContent = `Hitung modal dari isi paket dan untung bersih jualan di ${PF[PLAT].sub}.`;
+  $("subHead").textContent = `Hitung modal dari isi paket dan profit jualan di ${PF[PLAT].sub}.`;
   document.querySelectorAll("[data-only]").forEach(el => { el.hidden = el.dataset.only !== PLAT; });
   renderCustom(); render();
 }
