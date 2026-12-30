@@ -215,6 +215,11 @@ button.p.done::after{color:#b7f0c8}
 <label for="tn" style="margin-top:16px">Mau ambil berapa resi untuk file berikutnya?</label>
 <div class="takerow"><input type="number" id="tn" min="1" inputmode="numeric" placeholder="Contoh: 200"><button class="p" id="tc" type="button">Konfirmasi</button><button id="tall" type="button">Ambil semua sisa</button></div>
 <p class="msg" id="tr"></p>
+<div id="rataBox" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)">
+<label for="rn">Atau bagi rata sisanya</label>
+<div class="takerow"><div class="stepper" style="margin:0"><button type="button" id="rmn" aria-label="Kurangi jumlah file">&minus;</button><input type="number" id="rn" min="1" value="2" inputmode="numeric" aria-label="Jumlah file untuk sisa resi"><button type="button" id="rpl" aria-label="Tambah jumlah file">+</button><span>file</span></div><button id="rgo" type="button">Bagi rata sisa</button></div>
+<p class="msg" id="rm"></p>
+</div>
 <div class="acts" style="margin-top:10px"><button id="tre" type="button" hidden>Ulangi pembagian</button></div>
 </div>
 </section>
@@ -800,7 +805,7 @@ function render(){
   $('#tn').max=rest;$('#tn').disabled=rest<=0;$('#tc').disabled=rest<=0||S.busy;$('#tall').disabled=rest<=0||S.busy;
   $('#tall').textContent=rest>0?`Ambil semua sisa (${rest})`:'Ambil semua sisa';
   $('#tre').hidden=!S.parts.length;
-  updTr();
+  updTr();updRata();
  }
  renderCfg();
 }
@@ -812,6 +817,33 @@ function updTr(){
  if(!(n>=1)||n>rest){e.className='msg w';e.textContent=`Isi angka antara 1 dan ${rest}.`;return;}
  const pk=pickProp(items,S.taken,n),per=new Map();pk.forEach(i=>per.set(items[i].ck,(per.get(items[i].ck)||0)+1));const v2=[...per.values()],lo=Math.min(...v2),hi=Math.max(...v2);e.textContent=`Akan mengambil ${n} resi dari ${per.size} produk, masing-masing ${lo===hi?lo:lo+' sampai '+hi} resi.`;
 }
+
+/* Bagi rata sisa: resi yang belum diambil dibagi rata ke N file (cara sama dengan mode Bagi rata) */
+function sisaItems(){const{items}=plan();return items.map((it,i)=>i).filter(i=>!S.taken.has(i));}
+function updRata(){
+ const{items}=plan(),rest=items.length-S.pos,e=$('#rm');
+ $('#rataBox').hidden=rest<=0;if(rest<=0)return;
+ let n=Math.floor(Number($('#rn').value))||1;
+ if(n>rest){n=rest;$('#rn').value=n;}n=Math.max(1,n);
+ $('#rn').max=rest;$('#rgo').disabled=S.busy;
+ const a=Math.floor(rest/n),b=rest%n;
+ e.className='msg';
+ e.textContent=`Sisa ${rest} resi dibagi ${n} file: `+(n===1?`${rest} resi dalam 1 file.`:b?`${b} file isi ${a+1} resi dan ${n-b} file isi ${a} resi.`:`masing-masing ${a} resi.`)+' Tiap produk dibagi rata ke semua file.';
+}
+function bagiRataSisa(){
+ if(S.busy)return;
+ const{items}=plan(),idx=sisaItems();
+ if(!idx.length)return;
+ const n=Math.max(1,Math.min(Math.floor(Number($('#rn').value))||1,idx.length));
+ splitEven(idx.map(i=>items[i]),n).forEach(part=>{if(part.length)S.parts.push(mkPart(part));});
+ idx.forEach(i=>S.taken.add(i));S.pos=S.taken.size;
+ $('#tn').value='';render();
+ const sec=$('#s4');if(sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+$('#rgo').onclick=bagiRataSisa;
+$('#rmn').onclick=()=>{$('#rn').value=Math.max(1,(Math.floor(Number($('#rn').value))||1)-1);updRata();};
+$('#rpl').onclick=()=>{$('#rn').value=(Math.floor(Number($('#rn').value))||1)+1;updRata();};
+$('#rn').addEventListener('input',updRata);
 
 /* ===== produk: hapus / kembalikan / dobel ===== */
 $('#pl').addEventListener('click',e=>{const b=e.target.closest('[data-dk]');if(!b)return;const g=S.agg[+b.dataset.dk];if(g)change(()=>S.drop.add(g.key));});
