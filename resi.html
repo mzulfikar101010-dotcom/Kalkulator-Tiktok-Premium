@@ -79,6 +79,16 @@ button.addpk:hover{background:var(--warn-bg)}
 .takerow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .takerow input{width:170px;font:600 20px var(--font);padding:9px 12px;border:1px solid var(--line);border-radius:12px;-moz-appearance:textfield}
 .takerow input::-webkit-outer-spin-button,.takerow input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.nrbox{border:1px solid var(--line);border-radius:12px;margin-top:10px;background:var(--bg)}
+.nrbox .nrtop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg);border-radius:12px 12px 0 0}
+.nrbox .nrtop input[type=text]{flex:1;min-width:140px;font:600 15px var(--font);padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-transform:uppercase}
+.nrbox .nrlist{max-height:380px;overflow:auto}
+.nrbox .nrr{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13.5px;cursor:pointer}
+.nrbox .nrr:last-child{border-bottom:0}
+.nrbox .nrr input{width:18px;height:18px;accent-color:var(--acc);flex:none;margin:0}
+.nrbox .nrr .nt{flex:1;min-width:0}.nrbox .nrr .nt b{display:block;font-weight:600;overflow-wrap:anywhere}.nrbox .nrr .nt span{color:var(--mute);font-size:12px}
+.nrbox .nrr .tg{flex:none;font-weight:700;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--acc);color:#fff}
+.nrbox .nrr .tg.no{background:transparent;color:var(--mute);font-weight:500;border:1px dashed var(--line)}
 .cfgc{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:var(--surface)}
 .cfgc .chead{display:flex;gap:12px;align-items:center;margin-bottom:6px}
 .cfgc .chead .pt{flex:1;min-width:0}.cfgc .chead .pt b{display:block}
@@ -231,7 +241,7 @@ button.p.done::after{color:#b7f0c8}
 <p class="msg" id="cs"></p>
 <div id="cfg"></div>
 <input type="file" id="cfi" accept="image/*" hidden>
-<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button><button id="cstok" type="button" hidden>Kurangi stok (coba lagi)</button></div>
+<div class="acts" style="margin-top:16px"><button class="p" id="cgo" type="button">Convert semua</button><label class="chk" id="ngl" style="margin:0 6px 0 2px" title="Untuk resi pengganti resi cancel: paket sudah dipacking, jadi gaji tidak dihitung lagi"><input type="checkbox" id="nogaji"><span>Tidak catat gaji</span></label><button class="p" id="ctk" type="button" hidden>Tampilkan</button><button id="cda" type="button" hidden>Simpan ZIP</button><button id="cinfo" type="button" hidden>Simpan keterangan saja (ZIP)</button><button id="cinfopg" type="button" hidden>Simpan halaman informasi saja (ZIP)</button><button id="cover" type="button">Unduh daftar keseluruhan (PDF)</button><button id="cstok" type="button" hidden>Kurangi stok (coba lagi)</button></div>
 <div class="bar" id="cbar" hidden><i></i></div>
 <p class="msg" id="cst" aria-live="polite"></p>
 <div id="stokbox" style="margin-top:12px" hidden></div>
@@ -706,7 +716,11 @@ function pickProp(items,taken,n){
 }
 const mkPart=items=>({items,gs:groupItems(items),n:items.length,range:range(items),cfg:{packer:'',res:null}});
 function invalidate(o){resetSaved('zip');o.cfg.opened=o.cfg.dl=false;o.cfg.hist=null;if(o.cfg.res){URL.revokeObjectURL(o.cfg.res.url);o.cfg.res=null;}}
-const touched=()=>S.parts.some(o=>o.cfg.packer.trim()||o.cfg.res);
+const touched=()=>S.parts.some(o=>o.cfg.packer.trim()||o.cfg.res||o.items.some(it=>it.nm));
+/* Nama per resi (opsional): resi yang diberi nama sendiri memakai nama itu di label, gaji, dan Data Resi; sisanya memakai nama packer file */
+const namaResi=(o,it)=>String(it.nm||o.cfg.packer||'').trim().toUpperCase();
+const kurangNama=o=>!o.cfg.packer.trim()&&o.items.some(it=>!it.nm);
+const nmPart=o=>{const p=o.cfg.packer.trim();if(p)return p;const s=[...new Set(o.items.map(it=>it.nm).filter(Boolean))];return s.length<=3?s.join(' + '):s.slice(0,2).join(' + ')+' +'+(s.length-2);};
 const locked=()=>S.mode==='manual'&&S.parts.length>0;
 
 /* Semua perubahan yang mempengaruhi pembagian lewat sini */
@@ -1458,10 +1472,24 @@ function sabunLines(o){
 }
 function cardHtml(o,i){
  return`<div class="cfgc"><div class="chead"><div class="pn">${i+1}</div><div class="pt"><b>${o.n} resi &middot; ${o.gs.length} kelompok</b><span title="${esc(o.range)}">${esc(o.range)}</span>${sabunLines(o)}</div></div>
- <label for="pk-${i}">Nama packer</label><input type="text" class="pkx" data-nama id="pk-${i}" data-i="${i}" value="${esc(o.cfg.packer)}" placeholder="Contoh: NITA" style="text-transform:uppercase" autocomplete="off">
+ <label for="pk-${i}">Nama packer</label><input type="text" class="pkx" data-nama id="pk-${i}" data-i="${i}" value="${esc(o.cfg.packer)}" placeholder="${o.items.some(it=>it.nm)?'Untuk resi yang belum dinamai':'Contoh: NITA'}" style="text-transform:uppercase" autocomplete="off">
+ ${nrHtml(o,i)}
  <div class="cprods">${(()=>{const seen=new Set();return o.gs.map((g,j)=>{if(g.mix){if(seen.has(g.ck))return'';seen.add(g.ck);return mixHtml(g,i,j,o);}return oneHtml(g,i,j);}).join('');})()}</div>
  <div class="pact" id="pa-${i}">${actHtml(o,i)}</div></div>`;
 }
+/* ===== Nama per resi: centang resi, isi nama, terapkan. Cocok untuk resi pengganti (sedikit) yang packernya beda-beda ===== */
+function nrHtml(o,i){
+ const its=o.gs.flatMap(g=>g.items),nNm=its.filter(it=>it.nm).length,sel=o.cfg.nrSel||(o.cfg.nrSel=new Set());
+ const btn=`<div style="margin-top:8px"><button type="button" class="x" data-nr="${i}" style="padding-left:0;color:var(--acc);font-weight:600">${o.cfg.nrOpen?'Tutup nama per resi':'Nama per resi'}${nNm?` (${nNm} dari ${its.length} resi dinamai)`:''}</button></div>`;
+ if(!o.cfg.nrOpen)return btn;
+ return btn+`<div class="nrbox"><div class="nrtop"><label class="chk" style="margin:0"><input type="checkbox" data-nrall="${i}" ${sel.size&&sel.size===its.length?'checked':''}><span>Semua</span></label>
+  <input type="text" id="nrn-${i}" class="nrin" data-nama placeholder="Nama untuk resi yang dicentang" autocomplete="off">
+  <button type="button" class="p" data-nrset="${i}" ${sel.size?'':'disabled'}>Terapkan${sel.size?' ke '+sel.size+' resi':''}</button><button type="button" data-nrdel="${i}" ${sel.size?'':'disabled'}>Hapus nama</button></div>
+  <div class="nrlist">${its.map((it,k)=>`<label class="nrr"><input type="checkbox" data-nri="${i}|${k}" ${sel.has(it)?'checked':''}><span class="nt"><b>${esc(it.resi||it.oid||'Resi '+(k+1))}</b><span>${esc(label(it))}${it.qty>1?' · Qty '+it.qty:''}${it.oid&&it.resi?' · '+esc(it.oid):''}</span></span><span class="tg${it.nm?'':' no'}">${esc(it.nm||o.cfg.packer.trim()||'belum ada nama')}</span></label>`).join('')}</div></div>`;
+}
+function nrUlang(i){const o=S.parts[i];if(!o)return;invalidate(o);renderCfg();}
+function nrRender(i){const keep=$('#nrn-'+i)?$('#nrn-'+i).value:'',box=document.querySelector(`[data-nrall="${i}"]`),sc=box?box.closest('.nrbox').querySelector('.nrlist').scrollTop:0;
+ renderCfg();const n=$('#nrn-'+i);if(n)n.value=keep;const b2=document.querySelector(`[data-nrall="${i}"]`);if(b2)b2.closest('.nrbox').querySelector('.nrlist').scrollTop=sc;}
 function renderCfg(){
  $('#s4').hidden=!S.parts.length;
  $('#cfg').innerHTML=S.parts.map(cardHtml).join('');
@@ -1502,13 +1530,13 @@ function hitungTertinggal(){
 }
 function updSummary(){
  const parts=S.parts;if(!parts.length)return;
- const noName=parts.filter(o=>!o.cfg.packer.trim()).length,pend=parts.filter(o=>!o.cfg.res).length;
+ const noName=parts.filter(kurangNama).length,pend=parts.filter(o=>!o.cfg.res).length;
  const miss=new Set();parts.forEach(o=>o.gs.forEach(g=>g.prods.forEach(pr=>{const k=imgKey(g,pr);if(!S.imgs[k])miss.add(k);})));
  const done=pend===0;
  $('#cs').className='msg'+(noName||miss.size||hitungTertinggal().sisa||campurPindah()?' w':'');
  const tg=hitungTertinggal();
- $('#cs').textContent=pindahInfo()+(tg.sisa?`PERHATIAN: ${tg.sisa} resi belum dibagi ke file mana pun, jadi tidak ikut di-convert. `:'')+`${parts.length-noName} dari ${parts.length} file sudah diberi nama packer. `+(miss.size?`${miss.size} gambar produk belum diisi (boleh dikosongkan). `:'Semua gambar produk sudah diisi. ')+(noName?'Isi nama packer di semua file untuk lanjut.':'');
- $('#cgo').hidden=done;$('#cgo').disabled=S.cbusy||noName>0;
+ $('#cs').textContent=pindahInfo()+(tg.sisa?`PERHATIAN: ${tg.sisa} resi belum dibagi ke file mana pun, jadi tidak ikut di-convert. `:'')+`${parts.length-noName} dari ${parts.length} file sudah diberi nama packer. `+(miss.size?`${miss.size} gambar produk belum diisi (boleh dikosongkan). `:'Semua gambar produk sudah diisi. ')+(noName?'Isi nama packer di semua file untuk lanjut (atau beri nama ke semua resinya lewat Nama per resi).':'')+(!pindahMode()&&$('#nogaji').checked?' TIDAK CATAT GAJI aktif: gaji tidak dicatat dan stok tidak dipotong saat Convert.':'');
+ $('#cgo').hidden=done;$('#cgo').disabled=S.cbusy||noName>0;$('#ngl').hidden=done||pindahMode();
  $('#cgo').textContent=pend===parts.length?`Convert semua (${pend} file)`:`Convert ${pend} file lagi`;
  $('#ctk').hidden=!done;$('#cda').hidden=!done;
  $('#cinfo').hidden=false;$('#cinfo').disabled=S.cbusy||noName>0;$('#cinfopg').hidden=false;$('#cinfopg').disabled=S.cbusy||noName>0;$('#cover').disabled=S.cbusy;   /* tidak perlu convert dulu, cukup nama packer terisi */
@@ -1523,7 +1551,28 @@ cfgEl.addEventListener('input',e=>{
  if(up!==t.value){t.value=up;try{t.setSelectionRange(s0,s1);}catch(err){}}
  o.cfg.packer=t.value;invalidate(o);$('#pa-'+t.dataset.i).innerHTML=actHtml(o,+t.dataset.i);updSummary();
 });
+cfgEl.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.nri){const[i,k]=t.dataset.nri.split('|').map(Number),o=S.parts[i];if(!o)return;const it=o.gs.flatMap(g=>g.items)[k];if(t.checked)o.cfg.nrSel.add(it);else o.cfg.nrSel.delete(it);nrRender(i);return;}
+ if(t.dataset.nrall!=null){const i=+t.dataset.nrall,o=S.parts[i];if(!o)return;o.cfg.nrSel=t.checked?new Set(o.gs.flatMap(g=>g.items)):new Set();nrRender(i);}
+});
+cfgEl.addEventListener('input',e=>{const t=e.target;if(!t.classList.contains('nrin'))return;const s0=t.selectionStart,up=t.value.toUpperCase();if(up!==t.value){t.value=up;try{t.setSelectionRange(s0,s0);}catch(err){}}});
+cfgEl.addEventListener('keydown',e=>{const t=e.target;if(t.classList&&t.classList.contains('nrin')&&e.key==='Enter'){e.preventDefault();const b=document.querySelector(`[data-nrset="${t.id.slice(4)}"]`);if(b&&!b.disabled)b.click();}});
 cfgEl.addEventListener('click',e=>{
+ const nb=e.target.closest('[data-nr],[data-nrset],[data-nrdel]');
+ if(nb){
+  const i=+(nb.dataset.nr??nb.dataset.nrset??nb.dataset.nrdel),o=S.parts[i];if(!o)return;
+  if(nb.dataset.nr!=null){o.cfg.nrOpen=!o.cfg.nrOpen;o.cfg.nrSel=o.cfg.nrSel||new Set();renderCfg();return;}
+  if(o.cfg.res&&!confirm('File ini sudah di-convert. Mengubah nama resi membuat file ini harus di-convert ulang. Lanjutkan?'))return;
+  if(nb.dataset.nrset!=null){
+   const v=($('#nrn-'+i).value||'').trim().replace(/\s+/g,' ').toUpperCase();
+   if(!v){msg('#cs','Isi nama dulu, lalu tekan Terapkan.',1);$('#nrn-'+i).focus();return;}
+   o.cfg.nrSel.forEach(it=>{it.nm=v;});const n=o.cfg.nrSel.size;o.cfg.nrSel=new Set();
+   try{PkHist.add([v]);}catch(err){}
+   nrUlang(i);toast(`${n} resi diberi nama ${v}`);return;
+  }
+  o.cfg.nrSel.forEach(it=>{delete it.nm;});o.cfg.nrSel=new Set();nrUlang(i);return;
+ }
  const d=e.target.closest('[data-gd]');
  if(d){const[i,j,pp]=d.dataset.gd.split('|').map(Number),g=S.parts[i].gs[j],key=imgKey(g,g.prods[pp]);delImg(key);return;}
  const t=e.target.closest('[data-ti]');if(t){S.tgt={i:+t.dataset.ti,j:+t.dataset.tj,p:+t.dataset.tp};$('#cfi').click();}
@@ -1766,7 +1815,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
  const bold=await out.embedFont(StandardFonts.HelveticaBold),reg=await out.embedFont(StandardFonts.Helvetica),F={bold,reg};
  let footImg=foot&&foot.bytes?await out.embedPng(foot.bytes):null,done=0,tight=0,nospot=0;
  const nm=packer.replace(OK,'')||'-',embC=new Map();
- let urut=0;   /* nomor urut resi di file ini, dicetak di label: "PUTRI #35" */
+ const urutNm=new Map();   /* nomor urut resi di file ini per nama, dicetak di label: "PUTRI #35" (nama per resi punya nomor sendiri) */
  const embed=async im=>{if(!im)return null;if(!embC.has(im))embC.set(im,im.png?await out.embedPng(im.bytes):await out.embedJpg(im.bytes));return embC.get(im);};
  const first0=(await ctxSrc(ctx,gs[0].items[0].fi)).getPage(gs[0].items[0].pi),{width:W0,height:H0}=first0.getSize();
  /* 1. Halaman Informasi, hanya satu kali di paling depan tiap packer */
@@ -1862,8 +1911,9 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
    }
   }
   for(const it of (opts.infoOnly?[]:g.items)){
-   it.no=++urut;
-   const lbl=`${nm} #${it.no}`;
+   const nmi=it.nm?(String(it.nm).replace(OK,'')||nm):nm;
+   urutNm.set(nmi,(urutNm.get(nmi)||0)+1);it.no=urutNm.get(nmi);
+   const lbl=`${nmi} #${it.no}`;
    const pgs=[{pn:it.pi,mark:it.mark,main:true},...(it.extra||[]).map(x=>({pn:x.pn,mark:x.mark,main:false}))];
    for(const e of pgs){
     const[pg]=await out.copyPages(await ctxSrc(ctx,it.fi),[e.pn]);out.addPage(pg);
@@ -1896,7 +1946,7 @@ async function buildRapi(ctx,gs,packer,imgs,foot,onProg,opts){
 }
 
 /* ================= Convert, tampilkan, simpan ZIP ================= */
-const packerKey=o=>o.cfg.packer.trim().toUpperCase();
+const packerKey=o=>nmPart(o).toUpperCase();
 const ingatNama=()=>{try{PkHist.add(S.parts.map(o=>o.cfg.packer));}catch(e){}};   /* masuk riwayat nama packer */
 /* Kelompok resi yang nama produknya memuat "sabun" (huruf besar/kecil sama saja) dihitung terpisah dari jajan */
 const isSabun=g=>!!kenaKata((g&&g.name)||'',POLA.sab);
@@ -1966,7 +2016,7 @@ async function cekResiLama(pend){
  return confirm(`RESI SUDAH PERNAH DI-CONVERT\n\n${n} dari ${items.length} resi sudah pernah di-Convert dalam 3 hari terakhir:\n${baris}\n\nLanjutkan?\nOK = lanjut, gajinya dihitung lagi sesuai packer sekarang.\nBatal = tidak jadi convert.`)?true:null;
 }
 async function catatResi(pend){
- const daftar=[];pend.forEach(([o])=>{const p=o.cfg.packer.trim();o.items.forEach(it=>daftar.push({k:kodeResi(it),packer:p}));});
+ const daftar=[];pend.forEach(([o])=>{o.items.forEach(it=>daftar.push({k:kodeResi(it),packer:namaResi(o,it)}));});
  if(!daftar.length)return'tidak ada resi.';
  try{const r=await rpcAman('resiCatat',{daftar});return`${daftar.length} resi dicatat (disimpan 3 hari).`;}
  catch(e){return'gagal dicatat ('+((e&&e.message)||e).replace(/aksi tidak dikenal\.?/i,'Kode.gs belum diperbarui')+'). Peringatan convert ulang untuk resi ini tidak akan muncul.';}
@@ -1974,15 +2024,16 @@ async function catatResi(pend){
 /* ================= Data Resi (sheet "Data Resi"): tiap resi, packernya, nomor urut di label, paket per kategori =================
    Dipakai menu Cari Resi untuk mencari resi dan memindahkan resi (transfer / pending). Kalau gagal terkirim, disimpan di
    perangkat ini (dr-pend) dan dikirim ulang otomatis saat halaman ini dibuka lagi atau saat Convert berikutnya. */
-function dataResi(pend,tgl){
+function dataResi(pend,tgl,tanpaGaji){
  const out=[];
  pend.forEach(([o])=>{
-  const p=o.cfg.packer.trim().toUpperCase(),f=o.cfg.res?o.cfg.res.name:'';
+  const f=o.cfg.res?o.cfg.res.name:'';
   o.gs.forEach(g=>g.items.forEach(it=>{
    if(!it.resi&&!it.oid)return;
    const k=katResi(g,it),q=+it.qty||1;
    const pr=g.mix&&it.lines&&it.lines.length?it.lines.map(l=>`${clean(String(l.name||''))}${(+l.qty||1)>1?' x'+l.qty:''}`).join(' + '):clean(String(it.name||g.name||''))+(q>1?' x'+q:'');
-   out.push({r:it.resi||'',o:it.oid||'',t:tgl,p,n:it.no||0,pl:it.type==='shopee'?'Shopee':'TikTok',pr,q,c:['reg','bub','sab','don'].map(c=>k.per[c]||0),f});
+   /* tanpaGaji: kategori diisi 0, jadi kalau resi ini nanti ditransfer di Cari Resi tidak ada gaji yang ikut pindah */
+   out.push({r:it.resi||'',o:it.oid||'',t:tgl,p:namaResi(o,it),n:it.no||0,pl:it.type==='shopee'?'Shopee':'TikTok',pr,q,c:['reg','bub','sab','don'].map(c=>tanpaGaji?0:(k.per[c]||0)),f});
   }));
  });
  return out;
@@ -2001,9 +2052,13 @@ async function kirimDataResi(paket){
 async function catatGaji(pend,now,ulang,tglPaksa){
  const tgl=/^\d{4}-\d{2}-\d{2}$/.test(tglPaksa||'')?tglPaksa:`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`,ent=[];
  pend.forEach(([o])=>{
-  const t=infoTot(o.gs),ids=o.items.map(it=>String(it.oid||'')+'|'+String(it.resi||'')).sort().join(',');
+  /* resi dengan nama sendiri (Nama per resi) dicatat ke nama itu, sisanya ke nama packer file */
+  const by=new Map();o.items.forEach(it=>{const n=namaResi(o,it);if(!by.has(n))by.set(n,[]);by.get(n).push(it);});
+  for(const[nmx,its]of by){
+  const t=infoTot(by.size===1?o.gs:groupItems(its)),ids=its.map(it=>String(it.oid||'')+'|'+String(it.resi||'')).sort().join(',');
   /* ulang = sudah dikonfirmasi convert ulang: ID dibuat baru supaya gajinya benar-benar dicatat lagi */
-  ent.push({id:`r_${hashStr(ids)}_${o.items.length}`+(ulang?'_u'+now.getTime().toString(36):''),tgl,packer:o.cfg.packer.trim(),reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,don:t.don.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,td:CFG.tarifDon,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
+  ent.push({id:`r_${hashStr(ids)}_${its.length}`+(ulang?'_u'+now.getTime().toString(36):''),tgl,packer:nmx,reg:t.reg.p,bub:t.bub.p,sab:t.sab.p,don:t.don.p,tr:CFG.tarifReg,tb:CFG.tarifBub,ts:CFG.tarifSab,td:CFG.tarifDon,jenis:'Resi',lawan:'',cat:'',grup:'',ubah:Date.now()});
+  }
  });
  try{
   const r=await rpcAman('gajiSimpan',{entries:ent,lewatiAda:true});
@@ -2015,7 +2070,7 @@ async function catatGaji(pend,now,ulang,tglPaksa){
 }
 async function convertAll(){
  if(S.cbusy)return;
- const parts=S.parts,bad=parts.findIndex(o=>!o.cfg.packer.trim());
+ const parts=S.parts,bad=parts.findIndex(kurangNama);
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
  ingatNama();
  const pend=parts.map((o,i)=>[o,i]).filter(([o])=>!o.cfg.res);
@@ -2040,19 +2095,21 @@ async function convertAll(){
   }catch(e){}
   msg('#cst','');
  }
- if(pindah&&!confirm(`PINDAH PACKER\n\n${S.files.map(f=>`${f.conv.dari}: ${f.pages.length} resi (${tglIndo(f.conv.tgl)})`).join('\n')}`+(tglBeda?`\n\nPERHATIAN: tanggal file berbeda, semua gaji baru dicatat di ${tglIndo(S.files[0].conv.tgl)}. Sebaiknya pindahkan file dengan tanggal berbeda satu per satu.`:'')+`\n\nDipindah ke: ${[...new Set(parts.map(o=>o.cfg.packer.trim()))].join(', ')}\n\nGaji packer lama untuk file ini dihapus dan dicatat ke packer baru dengan tanggal yang sama.`+sudahSesuai+`\n\nLanjutkan?`))return;
+ if(pindah&&!confirm(`PINDAH PACKER\n\n${S.files.map(f=>`${f.conv.dari}: ${f.pages.length} resi (${tglIndo(f.conv.tgl)})`).join('\n')}`+(tglBeda?`\n\nPERHATIAN: tanggal file berbeda, semua gaji baru dicatat di ${tglIndo(S.files[0].conv.tgl)}. Sebaiknya pindahkan file dengan tanggal berbeda satu per satu.`:'')+`\n\nDipindah ke: ${[...new Set(parts.flatMap(o=>o.items.map(it=>namaResi(o,it))))].join(', ')}\n\nGaji packer lama untuk file ini dihapus dan dicatat ke packer baru dengan tanggal yang sama.`+sudahSesuai+`\n\nLanjutkan?`))return;
  const tg=hitungTertinggal();
  if(tg.sisa||tg.hapus||tg.dob){
   const why=[tg.sisa?`• ${tg.sisa} resi belum dibagi ke file mana pun (Tentukan sendiri)`:'',tg.hapus?`• ${tg.hapus} resi dari produk yang kamu hapus dari cetakan`:'',tg.dob?`• ${tg.dob} resi dobel yang dibuang`:''].filter(Boolean).join('\n');
   if(!confirm(`CEK JUMLAH RESI\n\nResi diupload: ${tg.raw}\nResi yang akan di-convert: ${tg.inParts}\n\nYang TIDAK ikut di-convert:\n${why}\n\nLanjut convert?`)){msg('#cst','Convert dibatalkan. Bagi atau kembalikan dulu resi yang tertinggal.');return;}
  }
+ const tanpaGaji=!pindah&&$('#nogaji').checked;
+ if(tanpaGaji&&!confirm(`TIDAK CATAT GAJI\n\n${pend.reduce((a,[o])=>a+o.items.length,0)} resi akan di-convert TANPA mencatat gaji packer, dan stok barang TIDAK dipotong (paketnya sudah dipacking sebelumnya).\n\nResi tetap dicatat di Data Resi supaya bisa dicari di menu Cari Resi.\n\nLanjutkan?`))return;
  S.cbusy=true;updSummary();
- const ulang=pindah?true:await cekResiLama(pend);
+ const ulang=pindah?true:tanpaGaji?false:await cekResiLama(pend);
  if(ulang===null){S.cbusy=false;updSummary();msg('#cst','Convert dibatalkan. Resi yang sudah pernah di-Convert tidak dihitung lagi.');return;}
  const ctx=newCtx(S.files.map(f=>f.bytes)),now=new Date();let ok=false;
  try{
   for(const[k,[o,i]]of pend.entries()){
-   const r=await buildRapi(ctx,o.gs,o.cfg.packer.trim(),S.imgs,S.foot,(d,t)=>{const b=$('#cbar');b.hidden=false;b.firstElementChild.style.width=(((k+d/t)/pend.length)*100)+'%';msg('#cst',`File ${k+1} dari ${pend.length}: resi ${d} dari ${t}...`);},
+   const r=await buildRapi(ctx,o.gs,nmPart(o),S.imgs,S.foot,(d,t)=>{const b=$('#cbar');b.hidden=false;b.firstElementChild.style.width=(((k+d/t)/pend.length)*100)+'%';msg('#cst',`File ${k+1} dari ${pend.length}: resi ${d} dari ${t}...`);},
     {overall:null,min:CFG.minPaket,now});
    const used=new Set(parts.filter(p=>p.cfg.res).map(p=>p.cfg.res.name));
    const name=used.has(r.fname)?r.fname.replace(/\.pdf$/i,`_${i+1}.pdf`):r.fname;
@@ -2065,15 +2122,15 @@ async function convertAll(){
  freeCtx(ctx);S.cbusy=false;$('#cbar').hidden=true;updSummary();
  if(!ok)return;
  msg('#cst','Mencatat gaji packer...');
- let gajiInfo=await catatGaji(pend,now,ulang,pindah?S.files[0].conv.tgl:'');
+ let gajiInfo=tanpaGaji?'tidak dicatat (Tidak catat gaji dicentang).':await catatGaji(pend,now,ulang,pindah?S.files[0].conv.tgl:'');
  if(pindah&&!/belum terkirim/.test(gajiInfo)){try{gajiInfo+=' Pindah: '+await pindahGaji();}catch(e){gajiInfo+=' PERHATIAN: gaji packer lama belum dihapus ('+((e&&e.message)||e)+'), hapus manual di halaman Gaji.';}}
  const resiInfo=await catatResi(pend);
  msg('#cst','Mencatat data resi...');
  const tglD=pindah?S.files[0].conv.tgl:`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`;
- const semua=dataResi(pend,tglD),bag=[];for(let i=0;i<semua.length;i+=1000)bag.push({daftar:semua.slice(i,i+1000),pindah});
+ const semua=dataResi(pend,tglD,tanpaGaji),bag=[];for(let i=0;i<semua.length;i+=1000)bag.push({daftar:semua.slice(i,i+1000),pindah});
  let dataInfo='tidak ada resi.';for(const x of bag)dataInfo=await kirimDataResi(x);
  msg('#cst','Mengurangi stok barang...');
- const stokInfo=pindah?'tidak dipotong (pindah packer, stoknya sudah dipotong waktu convert pertama).':await potongStok(S.parts.filter(o=>o.cfg.res));
+ const stokInfo=pindah?'tidak dipotong (pindah packer, stoknya sudah dipotong waktu convert pertama).':tanpaGaji?'tidak dipotong (Tidak catat gaji dicentang, paketnya sudah dipacking sebelumnya).':await potongStok(S.parts.filter(o=>o.cfg.res));
  renderStokBox();
  /* Jalankan keempat penyimpanan berurutan, tiap satu ke foldernya sendiri. Satu gagal tidak menghentikan yang lain. */
  const langkah=[
@@ -2093,6 +2150,7 @@ async function convertAll(){
  toast(gagal?`${gagal} penyimpanan gagal, lihat keterangan`:'Semua file sudah tersimpan',4500);
 }
 $('#cgo').onclick=convertAll;
+$('#nogaji').onchange=()=>updSummary();
 $('#cstok').onclick=async()=>{
  const b=$('#cstok');b.disabled=true;msg('#cst','Mengurangi stok barang...');
  const t=await potongStok(S.parts.filter(o=>o.cfg.res));
@@ -2154,7 +2212,7 @@ async function saveAll(list){
 /* Simpan halaman keterangan saja: 1 PDF per packer (file milik packer yang sama digabung; produk yang sama dijumlahkan), 1 zip. Tidak perlu convert dulu. */
 async function saveInfoZip(){
  if(S.cbusy||!S.parts.length)return;
- const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
+ const bad=S.parts.findIndex(kurangNama);
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
  ingatNama();
  if(!sudahSimpan('info','Halaman keterangan ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
@@ -2185,7 +2243,7 @@ $('#cinfo').onclick=saveInfoZip;
 /* Simpan halaman Informasi saja: 1 PDF (1 halaman) per packer, dimasukkan 1 zip. Tidak perlu convert dulu, folder tujuan sendiri. */
 async function saveInfoPageZip(){
  if(S.cbusy||!S.parts.length)return;
- const bad=S.parts.findIndex(o=>!o.cfg.packer.trim());
+ const bad=S.parts.findIndex(kurangNama);
  if(bad>=0){msg('#cst','Isi nama packer di semua file dulu.',1);const el=$('#pk-'+bad);if(el)el.focus();return;}
  ingatNama();
  if(!sudahSimpan('infopg','Halaman informasi ini sudah disimpan sebelumnya. Simpan lagi? (akan jadi file dobel)'))return;
@@ -2232,7 +2290,7 @@ $('#reset').onclick=()=>{
  S.parts.forEach(invalidate);
  Object.values(S.imgs).forEach(im=>{if(im.srcId!=='var')URL.revokeObjectURL(im.url);});   /* gambar etalase paket tersimpan permanen, jangan dicabut */
  S.sesi=Math.random().toString(36).slice(2,9);S.stokDone=new Set();S.stokObj=new WeakSet();$('#cstok').hidden=true;
- S.files=[];S.drop.clear();S.dedup=false;S.mode='even';S.n=1;S.pos=0;S.taken=new Set();S.parts=[];S.imgs={};S.pickFiles=[];S.pickMap=new Map();S.noAuto=new Set();S.agg=[];S.busy=false;S.cbusy=false;
+ $('#nogaji').checked=false;S.files=[];S.drop.clear();S.dedup=false;S.mode='even';S.n=1;S.pos=0;S.taken=new Set();S.parts=[];S.imgs={};S.pickFiles=[];S.pickMap=new Map();S.noAuto=new Set();S.agg=[];S.busy=false;S.cbusy=false;
  $('#tn').value='';$('#cst').hidden=true;$('#cbar').hidden=true;$('#missbar').hidden=true;
  render();renderStokBox();window.scrollTo({top:0});
 };
